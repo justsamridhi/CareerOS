@@ -1,0 +1,385 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { GuestOnlyRoute, ProtectedRoute } from "./components/ProtectedRoute";
+import { AuthPage } from "./pages/AuthPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { LandingPage } from "./pages/LandingPage";
+import { OnboardingPage } from "./pages/OnboardingPage";
+import { WorkspacePage } from "./pages/WorkspacePage";
+import { useCareerStore } from "./store/useCareerStore";
+import {
+  buildPersonalizedAiPrompt,
+  parseImportedProfile,
+} from "./utils/onboardingParser";
+
+describe("CareerOS frontend pages", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    window.sessionStorage.clear();
+    useCareerStore.setState({
+      user: null,
+      authStatus: "unauthenticated",
+      sessionEmail: null,
+      profileSaved: false,
+      onboardingSkipped: false,
+      enrolledRoleIds: [],
+      activity: [],
+    });
+  });
+  it("renders the Landing page hero, logos, navigation links, 3-step flow, FAQs, and honest question form", () => {
+    render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>,
+    );
+
+    const header = screen.getByRole("banner");
+    const footer = screen.getByRole("contentinfo");
+    expect(within(header).getByRole("img", { name: "CareerOS logo" })).toBeInTheDocument();
+    expect(within(footer).getByRole("img", { name: "CareerOS logo" })).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "CareerOS logo" })).toHaveLength(2);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      /Don't just choose a career\. Experience it\./i,
+    );
+
+    expect(within(header).getByRole("link", { name: "Sign Up" })).toHaveAttribute(
+      "href",
+      "/auth?mode=signup",
+    );
+    expect(within(header).getByRole("link", { name: "Go to Dashboard" })).toHaveAttribute(
+      "href",
+      "/auth?mode=signin",
+    );
+    expect(within(header).getByRole("link", { name: "Contact Us" })).toHaveAttribute(
+      "href",
+      "#contact",
+    );
+    expect(within(footer).getByRole("link", { name: "Contact Us" })).toHaveAttribute(
+      "href",
+      "#contact",
+    );
+    expect(within(footer).getByRole("link", { name: "Sign Up" })).toHaveAttribute(
+      "href",
+      "/auth?mode=signup",
+    );
+    expect(within(footer).getByRole("link", { name: "Go to Dashboard" })).toHaveAttribute(
+      "href",
+      "/auth?mode=signin",
+    );
+
+    expect(screen.queryByText(/Get Started Free/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Three steps from curiosity to clarity/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /How do I get started\?/i }));
+    expect(screen.getByText(/Profile setup is optional/i)).toBeInTheDocument();
+
+    expect(screen.getByRole("button", { name: /Coming soon/i })).toBeDisabled();
+    expect(
+      screen.getByText(/submission is disabled until the backend is live/i),
+    ).toBeInTheDocument();
+  });
+
+  it("switches between Sign In and Sign Up tabs on /auth and handles server errors honestly", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password." },
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/auth?mode=signin"]}>
+        <Routes>
+          <Route path="/auth" element={<AuthPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "tester@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "WrongPass1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Invalid email or password.");
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Sign Up" }));
+    expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
+  });
+
+  it("redirects unauthenticated users from protected routes and redirects authenticated users away from /auth", async () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <Routes>
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/auth" element={<AuthPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            user: {
+              id: "u1",
+              fullName: "Asha Rao",
+              email: "asha@example.com",
+              role: "student",
+              profileCompleted: true,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await useCareerStore.getState().checkSession();
+    expect(useCareerStore.getState().authStatus).toBe("authenticated");
+    expect(useCareerStore.getState().user?.email).toBe("asha@example.com");
+
+    render(
+      <MemoryRouter initialEntries={["/auth"]}>
+        <Routes>
+          <Route
+            path="/auth"
+            element={
+              <GuestOnlyRoute>
+                <AuthPage />
+              </GuestOnlyRoute>
+            }
+          />
+          <Route path="/dashboard" element={<DashboardPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("heading", { name: /Welcome/i })).toBeInTheDocument();
+  });
+
+  it("handles network failures gracefully during session restoration", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    await useCareerStore.getState().checkSession();
+    expect(useCareerStore.getState().authStatus).toBe("unauthenticated");
+    expect(useCareerStore.getState().user).toBeNull();
+  });
+
+  it("validates AI-pasted onboarding JSON and walks through the guided profile setup modal", async () => {
+    const bad = parseImportedProfile("{not valid json}");
+    expect(bad.ok).toBe(false);
+
+    const good = parseImportedProfile(
+      '{"education":"B.Sc Biology","skills":["Research","Excel"],"workingStyle":["Research and analysis"],"experienceLevel":"some_experience","extraField":"ignored"}',
+    );
+    expect(good.ok).toBe(true);
+    if (good.ok) {
+      expect(good.data.education).toBe("B.Sc Biology");
+      expect(good.data.skills).toEqual(["Research", "Excel"]);
+      expect(good.data.workingStyle).toEqual(["Research and analysis"]);
+      expect(good.data.experienceLevel).toBe("some_experience");
+      expect(good.ignoredKeys).toEqual(["extraField"]);
+    }
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            profile: {
+              careerInterests: [],
+              customInterest: "",
+              rolesAndCourses: [],
+              primaryGoal: "",
+              experienceLevel: "",
+              workingStyle: [],
+              skills: [],
+              education: "",
+              projects: "",
+              workExperience: "",
+              careerGoals: "",
+              selectedStartingRole: "",
+              onboardingStatus: "not_started",
+            },
+            profileCompleted: false,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/onboarding"]}>
+        <OnboardingPage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: /Let's make CareerOS yours\./i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Do this later" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Set up my profile" }));
+    expect(
+      screen.getByRole("heading", { name: /Already have a profile\? Let AI organize it\./i }),
+    ).toBeInTheDocument();
+
+    const existingPrompt = buildPersonalizedAiPrompt({}, "existing_context");
+    expect(existingPrompt).toMatch(/previous conversations and available memory/i);
+    expect(existingPrompt).toContain('"workExperience"');
+    expect(existingPrompt).toContain('"rolesAndCourses"');
+
+    const interviewPrompt = buildPersonalizedAiPrompt(
+      { careerInterests: ["Healthcare and Medicine"] },
+      "interview",
+    );
+    expect(interviewPrompt).toMatch(/up to 3 concise, relevant questions/i);
+    expect(interviewPrompt).toMatch(/ONE question at a time/i);
+    expect(interviewPrompt).toContain("Healthcare and Medicine");
+
+    const deduped = parseImportedProfile(
+      '```json\n{"skills":["SQL","sql","React"],"experienceLevel":"guru"}\n```',
+    );
+    expect(deduped.ok).toBe(true);
+    if (deduped.ok) {
+      expect(deduped.data.skills).toEqual(["SQL", "React"]);
+      expect(deduped.data.experienceLevel).toBe("");
+      expect(deduped.invalidExperienceIgnored).toBe(true);
+    }
+
+    fireEvent.click(screen.getByRole("tab", { name: /Ask me a few questions/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Generate my AI profile prompt/i }));
+    expect(screen.getByRole("button", { name: /Copy prompt/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Continue without AI/i }));
+
+    expect(
+      screen.getByRole("heading", { name: /Tell us what interests you\./i }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Healthcare and Medicine" }));
+    fireEvent.click(screen.getByRole("button", { name: "Some Experience" }));
+    fireEvent.click(screen.getByRole("button", { name: "Research and analysis" }));
+    fireEvent.click(screen.getByRole("button", { name: /Review profile/i }));
+
+    expect(
+      screen.getByRole("heading", { name: /Confirm your CareerOS profile/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Create my CareerOS profile/i })).toBeInTheDocument();
+  });
+
+  it("renders simplified Dashboard with horizontal nav, 5 workspace tiles, AI Companion, Career Vault, and empty progress", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            user: {
+              id: "u1",
+              fullName: "Neha Singh",
+              role: "student",
+              profileCompleted: false,
+            },
+            profile: {
+              careerInterests: [],
+              customInterest: "",
+              rolesAndCourses: [],
+              primaryGoal: "",
+              experienceLevel: "",
+              skillsCount: 0,
+              onboardingStatus: "skipped",
+              selectedStartingRole: "",
+            },
+            metrics: {
+              enrolledCareerPaths: 0,
+              completedSimulations: 0,
+              skillsListed: 0,
+              communicationSessions: 0,
+            },
+            activeWork: null,
+            recentActivity: [],
+            applications: {
+              status: "not_implemented",
+              activeCount: 0,
+              upcomingDeadlines: 0,
+              items: [],
+            },
+            recommendedActions: [],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <DashboardPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /Welcome back, Neha Singh\./i })).toBeInTheDocument();
+    });
+
+    const nav = screen.getByRole("navigation", { name: "Dashboard navigation" });
+    expect(within(nav).getByRole("link", { name: "Career Vault" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Explore your workspace/i })).toBeInTheDocument();
+    for (const tile of [
+      "Career Explorer",
+      "Job Simulator",
+      "SpeakFlow",
+      "Debate Arena",
+      "RepoLens",
+    ]) {
+      expect(screen.getByRole("heading", { name: tile })).toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole("heading", { name: /Meet your CareerOS AI Companion/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Career Vault" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your career journey starts here\. Complete your first experience/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Application Tracker/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Complete profile")).toBeInTheDocument();
+  });
+
+  it("renders all five Career Workspace tabs", () => {
+    render(
+      <MemoryRouter initialEntries={["/workspace"]}>
+        <WorkspacePage />
+      </MemoryRouter>,
+    );
+
+    for (const label of [
+      "Career Explorer",
+      "Job Simulator",
+      "SpeakFlow",
+      "Debate Arena",
+      "RepoLens",
+    ]) {
+      expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
+    }
+  });
+});

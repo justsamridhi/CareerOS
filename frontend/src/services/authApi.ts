@@ -1,0 +1,111 @@
+export interface AuthUser {
+  id: string;
+  fullName: string;
+  email: string;
+  role: "student" | "admin";
+  profileCompleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ApiSuccess<T> {
+  success: true;
+  data: T;
+}
+
+interface ApiError {
+  success: false;
+  error: {
+    code: string;
+    message: string;
+    details?: Record<string, string[]>;
+  };
+}
+
+export type AuthResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; code: string; message: string; status: number };
+
+const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<AuthResult<T>> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      ...init,
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...init.headers,
+      },
+    });
+  } catch {
+    return {
+      ok: false,
+      code: "NETWORK_ERROR",
+      message: "Unable to reach the server. Check your connection and try again.",
+      status: 0,
+    };
+  }
+
+  let body: ApiSuccess<T> | ApiError | null = null;
+  try {
+    body = (await response.json()) as ApiSuccess<T> | ApiError;
+  } catch {
+    if (response.status === 502 || response.status === 503 || response.status === 504) {
+      return {
+        ok: false,
+        code: "BACKEND_UNAVAILABLE",
+        message: `Backend server is unreachable (HTTP ${response.status}). Make sure the backend is running on port 5000.`,
+        status: response.status,
+      };
+    }
+    return {
+      ok: false,
+      code: "INVALID_RESPONSE",
+      message: "Received an unexpected response from the server.",
+      status: response.status,
+    };
+  }
+
+  if (!response.ok || !body.success) {
+    const err = !body.success ? body.error : undefined;
+    return {
+      ok: false,
+      code: err?.code ?? "REQUEST_FAILED",
+      message: err?.message ?? "Request failed. Please try again.",
+      status: response.status,
+    };
+  }
+
+  return { ok: true, data: body.data };
+}
+
+export const authApi = {
+  signup(payload: { fullName: string; email: string; password: string }) {
+    return request<{ user: AuthUser }>("/api/v1/auth/signup", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  login(payload: { email: string; password: string }) {
+    return request<{ user: AuthUser }>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  logout() {
+    return request<{ loggedOut: boolean }>("/api/v1/auth/logout", {
+      method: "POST",
+    });
+  },
+
+  me() {
+    return request<{ user: AuthUser }>("/api/v1/auth/me", {
+      method: "GET",
+    });
+  },
+};
+

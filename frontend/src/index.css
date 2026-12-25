@@ -1,0 +1,277 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ivory: #faf6f0;
+  --color-ivory-soft: #f3ede2;
+  --color-ivory-deep: #e8dfd0;
+  --color-navy: #0b2545;
+  --color-navy-deep: #071930;
+  --color-ocean: #2e6f9e;
+  --color-ocean-muted: #4a85ae;
+  --color-sky: #8bbad9;
+  --color-sky-soft: #dcebf5;
+  --color-charcoal: #1e242b;
+  --color-muted: #5a6470;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-ivory);
+    color: var(--color-charcoal);
+    scroll-behavior: smooth;
+  }
+
+  button,
+  a {
+    transition:
+      color 180ms ease,
+      background-color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 180ms ease,
+      transform 180ms ease;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ocean);
+    outline-offset: 2px;
+  }
+}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(11, 37, 69, 0.08);
+  box-shadow:
+    0 12px 40px -16px rgba(11, 37, 69, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.liquid-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(64px);
+  will-change: transform;
+  pointer-events: none;
+}
+
+@keyframes ambientDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(22px, -18px, 0) scale(1.06);
+  }
+}
+
+.animate-ambient-slow {
+  animation: ambientDrift 18s ease-in-out infinite;
+}
+
+@keyframes heroEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.hero-enter {
+  animation: heroEnter 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-enter-delay-1 {
+  animation: heroEnter 520ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+}
+
+.hero-enter-delay-2 {
+  animation: heroEnter 560ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+@keyframes railPulse {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.step-rail {
+  background: linear-gradient(
+    90deg,
+    rgba(11, 37, 69, 0.08),
+    rgba(46, 111, 158, 0.38),
+    rgba(139, 186, 217, 0.45),
+    rgba(11, 37, 69, 0.08)
+  );
+  background-size: 200% 100%;
+  animation: railPulse 8s ease-in-out infinite;
+}
+
+.dotted-grid-base {
+  background-image: radial-gradient(rgba(11, 37, 69, 0.11) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+
+.dotted-grid-active {
+  background-image: radial-gradient(rgba(46, 111, 158, 0.62) 1.35px, transparent 1.35px);
+  background-size: 26px 26px;
+}
+
+.reveal-section {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition:
+    opacity 520ms ease,
+    transform 520ms ease;
+}
+
+.reveal-section.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 260ms ease, opacity 260ms ease;
+  opacity: 0;
+}
+
+.faq-panel.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.faq-panel-inner {
+  overflow: hidden;
+}
+
+.flip-card {
+  perspective: 1000px;
+}
+
+.flip-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-face-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+@keyframes dashboardAmbient {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-24px, 18px, 0) scale(1.06);
+  }
+}
+
+.dashboard-ambient-glow {
+  animation: dashboardAmbient 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.careeros-glass-card {
+  background: linear-gradient(
+    145deg,
+    rgba(226, 239, 249, 0.78) 0%,
+    rgba(211, 229, 244, 0.68) 55%,
+    rgba(235, 244, 251, 0.74) 100%
+  );
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(46, 111, 158, 0.24);
+  box-shadow:
+    0 12px 32px -20px rgba(11, 37, 69, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 240ms ease,
+    border-color 240ms ease,
+    box-shadow 240ms ease;
+}
+
+.careeros-glass-card:hover {
+  transform: translate3d(0, -3px, 0);
+  background: linear-gradient(
+    145deg,
+    rgba(219, 236, 248, 0.9) 0%,
+    rgba(200, 223, 241, 0.82) 55%,
+    rgba(228, 240, 250, 0.86) 100%
+  );
+  border-color: rgba(46, 111, 158, 0.44);
+  box-shadow:
+    0 18px 40px -18px rgba(46, 111, 158, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .careeros-glass-card,
+  .careeros-glass-card:hover {
+    transform: none;
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-ambient-slow,
+  .dashboard-ambient-glow,
+  .hero-enter,
+  .hero-enter-delay-1,
+  .hero-enter-delay-2,
+  .step-rail {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .flip-card-inner {
+    transition: none;
+  }
+
+  .reveal-section {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .faq-panel {
+    transition: none;
+  }
+
+  button,
+  a {
+    transition: none;
+  }
+}
