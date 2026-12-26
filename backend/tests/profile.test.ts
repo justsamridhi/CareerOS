@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { env } from "../src/config/env.js";
+import { CareerRoleModel } from "../src/models/CareerRole.js";
 import {
   DEFAULT_USER_PROFILE,
   UserModel,
@@ -168,6 +169,36 @@ describe("Backend Profile API (/api/v1/profile)", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("accepts active CareerRole slugs for selectedStartingRole and rejects unknown or non-slug values", async () => {
+    const cookieA = makeCookie(userA);
+
+    vi.spyOn(CareerRoleModel, "findOne").mockImplementation(((filter: { slug?: string }) => ({
+      exec: async () =>
+        filter.slug === "software-engineer" ? { slug: "software-engineer", isActive: true } : null,
+    })) as never);
+
+    const valid = await request(app)
+      .put("/api/v1/profile")
+      .set("Cookie", cookieA)
+      .send({ selectedStartingRole: "Software-Engineer" });
+    expect(valid.status).toBe(200);
+    expect(valid.body.data.profile.selectedStartingRole).toBe("software-engineer");
+
+    const removed = await request(app)
+      .put("/api/v1/profile")
+      .set("Cookie", cookieA)
+      .send({ selectedStartingRole: "removed-career" });
+    expect(removed.status).toBe(400);
+    expect(removed.body.error.code).toBe("INVALID_CAREER_ROLE");
+
+    const legacy = await request(app)
+      .put("/api/v1/profile")
+      .set("Cookie", cookieA)
+      .send({ selectedStartingRole: "Software Engineer" });
+    expect(legacy.status).toBe(400);
+    expect(legacy.body.error.code).toBe("INVALID_CAREER_ROLE");
   });
 });
 

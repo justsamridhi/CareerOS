@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { csrfOriginCheck, requireAuth, type AuthenticatedRequest } from "../middleware/auth.js";
 import { AppError } from "../middleware/errorHandler.js";
+import { CareerRoleModel } from "../models/CareerRole.js";
 import { UserModel, normalizeProfile } from "../models/User.js";
 import { updateProfileSchema } from "../validators/profile.js";
 
@@ -72,7 +73,28 @@ profileRouter.put("/", async (req: AuthenticatedRequest, res) => {
     updateFields["profile.careerGoals"] = input.careerGoals;
   }
   if (input.selectedStartingRole !== undefined) {
-    updateFields["profile.selectedStartingRole"] = input.selectedStartingRole;
+    const normalizedSlug = input.selectedStartingRole.trim().toLowerCase();
+    if (normalizedSlug) {
+      if (!/^[a-z0-9-]+$/.test(normalizedSlug)) {
+        throw new AppError(
+          400,
+          "INVALID_CAREER_ROLE",
+          "Selected career role slug is invalid.",
+        );
+      }
+      const existingRole = await CareerRoleModel.findOne({
+        slug: normalizedSlug,
+        isActive: true,
+      }).exec();
+      if (!existingRole) {
+        throw new AppError(
+          400,
+          "INVALID_CAREER_ROLE",
+          "Selected career role was not found or is no longer active.",
+        );
+      }
+    }
+    updateFields["profile.selectedStartingRole"] = normalizedSlug;
   }
   if (input.onboardingStatus !== undefined) {
     updateFields["profile.onboardingStatus"] = input.onboardingStatus;

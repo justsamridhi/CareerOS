@@ -23,7 +23,7 @@ describe("CareerOS frontend pages", () => {
       sessionEmail: null,
       profileSaved: false,
       onboardingSkipped: false,
-      enrolledRoleIds: [],
+      selectedStartingRole: "",
       activity: [],
     });
   });
@@ -557,5 +557,96 @@ describe("CareerOS frontend pages", () => {
 
     expect(await screen.findByRole("heading", { name: "Registered Nurse" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Healthcare" })).toBeInTheDocument();
+  });
+
+  it("handles Job Simulator empty, legacy non-slug, and no-tasks states without showing another role's task", async () => {
+    // 1. No choice saved
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            profile: { selectedStartingRole: "" },
+            profileCompleted: false,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/workspace?tab=simulator"]}>
+        <WorkspacePage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("heading", { name: "No career selected yet" })).toBeInTheDocument();
+    unmount();
+
+    // 2. Legacy non-slug value
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            profile: { selectedStartingRole: "Software Engineer" },
+            profileCompleted: true,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const { unmount: unmount2 } = render(
+      <MemoryRouter initialEntries={["/workspace?tab=simulator"]}>
+        <WorkspacePage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("heading", { name: "Career unavailable" })).toBeInTheDocument();
+    unmount2();
+
+    // 3. Valid career with no simulation tasks yet
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              profile: { selectedStartingRole: "registered-nurse" },
+              profileCompleted: true,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              career: {
+                id: "c1",
+                slug: "registered-nurse",
+                title: "Registered Nurse",
+                industry: "Healthcare",
+                description: "Deliver patient care.",
+                responsibilities: [],
+                requiredSkills: [],
+                competencies: [],
+                experienceLevel: "all",
+                workEnvironment: "Hospital",
+                typicalRoles: [],
+                dayInLife: "Rounds",
+              },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    render(
+      <MemoryRouter initialEntries={["/workspace?tab=simulator"]}>
+        <WorkspacePage />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText(/No simulation tasks are available for Registered Nurse yet\./i),
+    ).toBeInTheDocument();
   });
 });

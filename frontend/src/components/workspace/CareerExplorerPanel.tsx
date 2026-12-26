@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Loader2,
   RefreshCw,
   Search,
   X,
@@ -12,9 +13,11 @@ import {
   type CareerExperienceLevel,
   type CareerRoleDto,
 } from "../../services/careersApi";
+import { profileApi } from "../../services/profileApi";
+import { useCareerStore } from "../../store/useCareerStore";
 
 interface CareerExplorerPanelProps {
-  onOpenSimulator: () => void;
+  onSelectCareer: (slug: string) => void;
 }
 
 const EXPERIENCE_LABELS: Record<CareerExperienceLevel, string> = {
@@ -24,7 +27,11 @@ const EXPERIENCE_LABELS: Record<CareerExperienceLevel, string> = {
   all: "All levels",
 };
 
-export function CareerExplorerPanel({ onOpenSimulator }: CareerExplorerPanelProps) {
+export function CareerExplorerPanel({ onSelectCareer }: CareerExplorerPanelProps) {
+  const setSelectedStartingRole = useCareerStore((s) => s.setSelectedStartingRole);
+  const saveLockRef = useRef(false);
+  const [savingSlug, setSavingSlug] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedIndustry, setSelectedIndustry] = useState("");
@@ -80,12 +87,39 @@ export function CareerExplorerPanel({ onOpenSimulator }: CareerExplorerPanelProp
   const openCareer = async (career: CareerRoleDto) => {
     setActiveSlug(career.slug);
     setActiveDetail(career);
+    setSaveError(null);
     setDetailLoading(true);
     const result = await careersApi.getBySlug(career.slug);
     if (result.ok) {
       setActiveDetail(result.data.career);
     }
     setDetailLoading(false);
+  };
+
+  const handleChooseCareer = async (career: CareerRoleDto) => {
+    if (saveLockRef.current) return;
+    saveLockRef.current = true;
+    setSavingSlug(true);
+    setSaveError(null);
+
+    try {
+      const result = await profileApi.updateProfile({
+        selectedStartingRole: career.slug,
+      });
+
+      if (!result.ok) {
+        setSaveError(result.message);
+        return;
+      }
+
+      setSelectedStartingRole(result.data.profile.selectedStartingRole);
+      setActiveSlug(null);
+      setActiveDetail(null);
+      onSelectCareer(result.data.profile.selectedStartingRole);
+    } finally {
+      saveLockRef.current = false;
+      setSavingSlug(false);
+    }
   };
 
   return (
@@ -405,21 +439,36 @@ export function CareerExplorerPanel({ onOpenSimulator }: CareerExplorerPanelProp
               </div>
             </div>
 
+            {saveError && (
+              <div
+                role="alert"
+                className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-2.5 text-xs text-red-800"
+              >
+                <span>{saveError}</span>
+                <button
+                  type="button"
+                  disabled={savingSlug}
+                  onClick={() => void handleChooseCareer(activeDetail)}
+                  className="font-semibold underline hover:text-red-950"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#0B2545]/10 pt-5">
               <p className="text-xs text-[#5A6470]">
                 Related roles: {activeDetail.typicalRoles.join(", ")}
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  setActiveSlug(null);
-                  setActiveDetail(null);
-                  onOpenSimulator();
-                }}
-                className="inline-flex items-center gap-2 rounded-full bg-[#0B2545] px-5 py-2.5 text-xs font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E]"
+                disabled={savingSlug}
+                onClick={() => void handleChooseCareer(activeDetail)}
+                className="inline-flex items-center gap-2 rounded-full bg-[#0B2545] px-5 py-2.5 text-xs font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E] disabled:opacity-60"
               >
-                <span>Preview Job Simulator</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                {savingSlug && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                <span>{savingSlug ? "Saving…" : "Open in Job Simulator"}</span>
+                {!savingSlug && <ArrowRight className="h-3.5 w-3.5" />}
               </button>
             </div>
           </div>

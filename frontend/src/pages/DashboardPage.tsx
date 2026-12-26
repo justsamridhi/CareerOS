@@ -83,7 +83,7 @@ function DashboardSkeleton() {
 }
 
 export function DashboardPage() {
-  const { user, profile, enrolledRoleIds } = useCareerStore();
+  const { user, profile, selectedStartingRole } = useCareerStore();
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -107,9 +107,10 @@ export function DashboardPage() {
 
   const displayName = summary?.user.fullName || user?.fullName || profile.fullName || "";
   const profileCompleted = summary?.user.profileCompleted ?? user?.profileCompleted ?? false;
-  const hasActiveWork = enrolledRoleIds.length > 0 || Boolean(summary?.activeWork);
+  const chosenSlug = summary?.profile.selectedStartingRole || selectedStartingRole;
+  const hasActiveWork = Boolean(chosenSlug) || Boolean(summary?.activeWork);
   const skillsCount = summary?.metrics.skillsListed ?? profile.skills.length;
-  const hasProgress = enrolledRoleIds.length > 0 || skillsCount > 0;
+  const hasProgress = Boolean(chosenSlug) || skillsCount > 0;
 
   return (
     <DashboardShell>
@@ -343,10 +344,12 @@ export function DashboardPage() {
               </p>
             ) : (
               <div className="mt-4 flex flex-wrap gap-x-10 gap-y-3 text-sm text-[#1E242B]">
-                <p>
-                  <span className="font-semibold text-[#0B2545]">{enrolledRoleIds.length}</span>{" "}
-                  career path{enrolledRoleIds.length === 1 ? "" : "s"} enrolled
-                </p>
+                {chosenSlug && (
+                  <p>
+                    Selected career:{" "}
+                    <span className="font-semibold text-[#0B2545]">{chosenSlug}</span>
+                  </p>
+                )}
                 <p>
                   <span className="font-semibold text-[#0B2545]">{skillsCount}</span> skill
                   {skillsCount === 1 ? "" : "s"} saved in profile

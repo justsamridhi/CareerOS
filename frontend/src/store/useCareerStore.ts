@@ -19,14 +19,14 @@ export interface CareerState {
   profile: ProfileDraft;
   profileSaved: boolean;
   onboardingSkipped: boolean;
-  enrolledRoleIds: string[];
+  selectedStartingRole: string;
   activity: ActivityEntry[];
   setSessionEmail: (email: string | null) => void;
   setAuthenticatedUser: (user: AuthUser) => void;
+  setSelectedStartingRole: (slug: string) => void;
   checkSession: () => Promise<void>;
   saveProfile: (profile: ProfileDraft) => void;
   skipOnboarding: () => void;
-  toggleEnrollment: (roleId: string, roleTitle: string) => void;
   addActivity: (label: string, detail: string) => void;
   resetSession: () => void;
 }
@@ -43,10 +43,11 @@ export const useCareerStore = create<CareerState>((set) => ({
   profile: { ...EMPTY_PROFILE_DRAFT },
   profileSaved: false,
   onboardingSkipped: false,
-  enrolledRoleIds: [],
+  selectedStartingRole: "",
   activity: [],
 
   setSessionEmail: (email) => set({ sessionEmail: email }),
+  setSelectedStartingRole: (slug) => set({ selectedStartingRole: slug }),
 
   setAuthenticatedUser: (user) =>
     set((state) => ({
@@ -110,27 +111,6 @@ export const useCareerStore = create<CareerState>((set) => ({
 
   skipOnboarding: () => set({ onboardingSkipped: true }),
 
-  toggleEnrollment: (roleId, roleTitle) =>
-    set((state) => {
-      const exists = state.enrolledRoleIds.includes(roleId);
-      const enrolledRoleIds = exists
-        ? state.enrolledRoleIds.filter((id) => id !== roleId)
-        : [...state.enrolledRoleIds, roleId];
-
-      return {
-        enrolledRoleIds,
-        activity: [
-          {
-            id: `role-${Date.now()}`,
-            label: exists ? "Unenrolled from role" : "Enrolled in role",
-            detail: roleTitle,
-            timestamp: nowLabel(),
-          },
-          ...state.activity.slice(0, 9),
-        ],
-      };
-    }),
-
   addActivity: (label, detail) =>
     set((state) => ({
       activity: [
@@ -153,7 +133,7 @@ export const useCareerStore = create<CareerState>((set) => ({
       profile: { ...EMPTY_PROFILE_DRAFT },
       profileSaved: false,
       onboardingSkipped: false,
-      enrolledRoleIds: [],
+      selectedStartingRole: "",
       activity: [],
     }),
 }));
