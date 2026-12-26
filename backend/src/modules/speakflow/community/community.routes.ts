@@ -915,7 +915,7 @@ communityRouter.get("/rooms", async (req: AuthenticatedRequest, res) => {
   const filter: Record<string, unknown> = {
     status: { $in: ["open", "scheduled"] },
     expiresAt: { $gt: now },
-    $or: [{ roomType: { $in: ["public", "scheduled"] } }, { hostId: userId }],
+    roomType: "public",
   };
   if (typeof req.query.language === "string" && req.query.language.trim()) {
     filter.language = req.query.language.trim();

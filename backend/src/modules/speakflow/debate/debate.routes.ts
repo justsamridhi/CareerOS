@@ -94,8 +94,16 @@ debateRouter.get("/sessions", async (req: AuthenticatedRequest, res) => {
   const userId = req.user?.id;
   if (!userId) throw new AppError(401, "UNAUTHENTICATED", "Authentication required.");
 
+  // Return only sessions the current user hosts or participates in.
+  const myMemberships = await DebateParticipantModel.find({ userId })
+    .select({ sessionId: 1 })
+    .lean()
+    .exec();
+  const mySessionIds = myMemberships.map((m) => m.sessionId);
+
   const sessions = await DebateSessionModel.find({
     status: { $in: ["active", "completed"] },
+    $or: [{ hostId: userId }, { _id: { $in: mySessionIds } }],
   })
     .sort({ createdAt: -1 })
     .limit(30)

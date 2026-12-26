@@ -409,6 +409,9 @@ vocabularyRouter.post(
   "/sentence-feedback",
   vocabAiLimiter,
   async (req: AuthenticatedRequest, res) => {
+    const userId = req.user?.id;
+    if (!userId) throw new AppError(401, "UNAUTHENTICATED", "Authentication required.");
+
     const input = sentenceFeedbackSchema.parse(req.body);
     const card = await VocabularyCardModel.findById(input.cardId).exec();
     if (!card) throw new AppError(404, "CARD_NOT_FOUND", "Card not found.");

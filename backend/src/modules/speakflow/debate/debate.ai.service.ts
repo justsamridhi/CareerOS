@@ -16,7 +16,10 @@ import {
 } from "./debate.types.js";
 
 interface SarvamChatResponse {
-  choices?: Array<{ message?: { content?: string } }>;
+  choices?: Array<{
+    finish_reason?: string | null;
+    message?: { content?: string | null };
+  }>;
 }
 
 function parseJsonClean(raw: string): unknown {
@@ -296,14 +299,35 @@ export async function evaluateDebateSpeaker(params: {
   );
 
   let parsed: z.infer<typeof rawEvaluationSchema> | null = null;
-  if (aiRes.ok && aiRes.data.choices?.[0]?.message?.content) {
-    try {
-      const check = rawEvaluationSchema.safeParse(
-        parseJsonClean(aiRes.data.choices[0].message.content),
-      );
-      if (check.success) parsed = check.data;
-    } catch {
-      parsed = null;
+  if (!aiRes.ok) {
+    console.warn("[debate-arena] evaluation failed", {
+      code: aiRes.code,
+      status: aiRes.status,
+      errorBody: aiRes.errorBody,
+    });
+  } else {
+    const choice = aiRes.data.choices?.[0];
+    const content = choice?.message?.content?.trim();
+    if (!content) {
+      console.warn("[debate-arena] evaluation empty output", {
+        finish_reason: choice?.finish_reason ?? null,
+      });
+    } else {
+      try {
+        const check = rawEvaluationSchema.safeParse(parseJsonClean(content));
+        if (check.success) {
+          parsed = check.data;
+        } else {
+          console.warn("[debate-arena] evaluation schema error", {
+            finish_reason: choice?.finish_reason ?? null,
+            issues: check.error.issues.map((i) => ({ path: i.path.join("."), code: i.code })),
+          });
+        }
+      } catch {
+        console.warn("[debate-arena] evaluation invalid JSON", {
+          finish_reason: choice?.finish_reason ?? null,
+        });
+      }
     }
   }
 
