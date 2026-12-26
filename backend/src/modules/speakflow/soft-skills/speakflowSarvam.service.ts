@@ -12,7 +12,15 @@ const SARVAM_TTS_ENDPOINT = "https://api.sarvam.ai/text-to-speech";
 const DEFAULT_TTS_SPEAKER = "simran_en_customer";
 
 interface ChatApiResponse {
-  choices?: Array<{ message?: { content?: string | null } }>;
+  choices?: Array<{
+    finish_reason?: string | null;
+    message?: { content?: string | null };
+  }>;
+}
+
+function parseJsonClean(raw: string): unknown {
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  return JSON.parse(cleaned);
 }
 
 interface SttApiResponse {
@@ -233,15 +241,42 @@ export async function evaluateSoftSkillSession(params: {
     1,
   );
 
-  if (!res.ok) return { ok: false, code: res.code };
-  const content = res.data.choices?.[0]?.message?.content?.trim();
-  if (!content) return { ok: false, code: "EMPTY_OUTPUT" };
+  if (!res.ok) {
+    console.warn("[soft-skills] evaluation failed", {
+      code: res.code,
+      status: res.status,
+      errorBody: res.errorBody,
+    });
+    return { ok: false, code: res.code };
+  }
+  const choice = res.data.choices?.[0];
+  const content = choice?.message?.content?.trim();
+  if (!content) {
+    console.warn("[soft-skills] evaluation empty output", {
+      finish_reason: choice?.finish_reason ?? null,
+    });
+    return { ok: false, code: "EMPTY_OUTPUT" };
+  }
 
+  let rawJson: unknown;
   try {
-    const parsed = evaluationOutputSchema.parse(JSON.parse(content));
-    return { ok: true, data: parsed, source: "sarvam_105b" };
+    rawJson = parseJsonClean(content);
   } catch {
+    console.warn("[soft-skills] evaluation invalid JSON", {
+      finish_reason: choice?.finish_reason ?? null,
+    });
     return { ok: false, code: "INVALID_OUTPUT" };
   }
+
+  const parsed = evaluationOutputSchema.safeParse(rawJson);
+  if (!parsed.success) {
+    console.warn("[soft-skills] evaluation schema error", {
+      finish_reason: choice?.finish_reason ?? null,
+      issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), code: i.code })),
+    });
+    return { ok: false, code: "INVALID_OUTPUT" };
+  }
+
+  return { ok: true, data: parsed.data, source: "sarvam_105b" };
 }
 

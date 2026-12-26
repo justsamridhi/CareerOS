@@ -30,7 +30,15 @@ interface SttResponse {
 }
 
 interface ChatResponse {
-  choices?: Array<{ message?: { content?: string | null } }>;
+  choices?: Array<{
+    finish_reason?: string | null;
+    message?: { content?: string | null };
+  }>;
+}
+
+function parseJsonClean(raw: string): unknown {
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  return JSON.parse(cleaned);
 }
 
 const practiceFeedbackSchema = z.object({
@@ -279,16 +287,43 @@ export async function generatePracticeFeedback(params: {
     1,
   );
 
-  if (!res.ok) return { ok: false, code: res.code };
-  const content = res.data.choices?.[0]?.message?.content?.trim();
-  if (!content) return { ok: false, code: "EMPTY_OUTPUT" };
+  if (!res.ok) {
+    console.warn("[speakflow-core] practice report failed", {
+      code: res.code,
+      status: res.status,
+      errorBody: res.errorBody,
+    });
+    return { ok: false, code: res.code };
+  }
+  const choice = res.data.choices?.[0];
+  const content = choice?.message?.content?.trim();
+  if (!content) {
+    console.warn("[speakflow-core] practice report empty output", {
+      finish_reason: choice?.finish_reason ?? null,
+    });
+    return { ok: false, code: "EMPTY_OUTPUT" };
+  }
 
+  let rawJson: unknown;
   try {
-    const rawJson: unknown = JSON.parse(content);
-    return { ok: true, feedback: verifyPracticeFeedbackQuotes(rawJson, params.transcript) };
+    rawJson = parseJsonClean(content);
   } catch {
+    console.warn("[speakflow-core] practice report invalid JSON", {
+      finish_reason: choice?.finish_reason ?? null,
+    });
     return { ok: false, code: "INVALID_OUTPUT" };
   }
+
+  const schemaCheck = practiceFeedbackSchema.safeParse(rawJson);
+  if (!schemaCheck.success) {
+    console.warn("[speakflow-core] practice report schema error", {
+      finish_reason: choice?.finish_reason ?? null,
+      issues: schemaCheck.error.issues.map((i) => ({ path: i.path.join("."), code: i.code })),
+    });
+    return { ok: false, code: "INVALID_OUTPUT" };
+  }
+
+  return { ok: true, feedback: verifyPracticeFeedbackQuotes(schemaCheck.data, params.transcript) };
 }
 
 export async function generateDebateReply(params: {
@@ -385,15 +420,42 @@ export async function generateDebateReport(params: {
     1,
   );
 
-  if (!res.ok) return { ok: false, code: res.code };
-  const content = res.data.choices?.[0]?.message?.content?.trim();
-  if (!content) return { ok: false, code: "EMPTY_OUTPUT" };
+  if (!res.ok) {
+    console.warn("[speakflow-core] debate report failed", {
+      code: res.code,
+      status: res.status,
+      errorBody: res.errorBody,
+    });
+    return { ok: false, code: res.code };
+  }
+  const choice = res.data.choices?.[0];
+  const content = choice?.message?.content?.trim();
+  if (!content) {
+    console.warn("[speakflow-core] debate report empty output", {
+      finish_reason: choice?.finish_reason ?? null,
+    });
+    return { ok: false, code: "EMPTY_OUTPUT" };
+  }
 
+  let rawJson: unknown;
   try {
-    const parsed = debateReportSchema.parse(JSON.parse(content));
-    return { ok: true, report: parsed };
+    rawJson = parseJsonClean(content);
   } catch {
+    console.warn("[speakflow-core] debate report invalid JSON", {
+      finish_reason: choice?.finish_reason ?? null,
+    });
     return { ok: false, code: "INVALID_OUTPUT" };
   }
+
+  const parsed = debateReportSchema.safeParse(rawJson);
+  if (!parsed.success) {
+    console.warn("[speakflow-core] debate report schema error", {
+      finish_reason: choice?.finish_reason ?? null,
+      issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), code: i.code })),
+    });
+    return { ok: false, code: "INVALID_OUTPUT" };
+  }
+
+  return { ok: true, report: parsed.data };
 }
 
