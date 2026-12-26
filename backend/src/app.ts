@@ -12,10 +12,12 @@ import { dashboardRouter } from "./routes/dashboard.js";
 import { healthRouter } from "./routes/health.js";
 import { jobsRouter } from "./routes/jobs.js";
 import { profileRouter } from "./routes/profile.js";
+import { repolensRouter } from "./modules/repolens/repolens.routes.js";
 import { speakFlowCoreRouter } from "./modules/speakflow/core/speakFlowCore.routes.js";
 import { communityRouter } from "./modules/speakflow/community/community.routes.js";
 import { debateRouter } from "./modules/speakflow/debate/debate.routes.js";
 import { languageRouter } from "./modules/speakflow/language/language.routes.js";
+import { rehearseRouter } from "./modules/speakflow/rehearse/rehearse.routes.js";
 import { softSkillsRouter } from "./modules/speakflow/soft-skills/softSkills.routes.js";
 import { vocabularyRouter } from "./modules/speakflow/vocabulary/vocabulary.routes.js";
 
@@ -65,10 +67,12 @@ export function createApp() {
   app.use("/api/v1/careers", careersRouter);
   app.use("/api/v1/jobs", jobsRouter);
   app.use("/api/v1/applications", applicationsRouter);
+  app.use("/api/v1/repolens", repolensRouter);
   app.use("/api/v1/speakflow/soft-skills", softSkillsRouter);
   app.use("/api/v1/speakflow/community", communityRouter);
   app.use("/api/v1/speakflow/vocabulary", vocabularyRouter);
   app.use("/api/v1/speakflow/debate", debateRouter);
+  app.use("/api/v1/speakflow/rehearse", rehearseRouter);
   app.use("/api/v1/speakflow", languageRouter);
   app.use("/api/v1/speakflow", speakFlowCoreRouter);
 

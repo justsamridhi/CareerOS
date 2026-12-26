@@ -528,7 +528,7 @@ function extractFlowChains(
     const baseUrl = baseMatch ? baseMatch[1]!.replace(/\/$/, "") : "";
 
     const callRegex =
-      /\b(?:fetch|request|apiClient|http|axios(?:\.\w+)?|api(?:\.\w+)?)\s*(?:<[^>]*>)?\(\s*[`"'](?:\$\{[^}]*\})?(\/[^`"'?$]+)/g;
+      /\b(?:fetch|request|apiClient(?:\.\w+)?|http(?:\.\w+)?|axios(?:\.\w+)?|api(?:\.\w+)?)\s*(?:<[^>]*>)?\(\s*[`"'](?:\$\{[^}]*\})?(\/[^`"'?$]+)/g;
 
     for (const m of text.matchAll(callRegex)) {
       const rawPath = m[1]!.replace(/\/$/, "");

@@ -5,6 +5,10 @@ import {
   filterAndRankFiles,
 } from "../src/modules/repolens/repolens.analyze.js";
 import { parseRepoUrl } from "../src/modules/repolens/repolens.github.js";
+import {
+  buildRepoDigest,
+  buildValidatedMermaidDiagram,
+} from "../src/modules/repolens/repolens.jobs.js";
 
 describe("RepoLens Step 1 — URL validation, ranking, chunking & static analysis", () => {
   it("accepts public github.com URLs and rejects invalid hosts", () => {
@@ -93,6 +97,26 @@ describe("RepoLens Step 1 — URL validation, ranking, chunking & static analysi
     expect(chunks.length).toBeGreaterThanOrEqual(2);
     expect(chunks.some((c) => c.folder === "src/a")).toBe(true);
     expect(chunks.some((c) => c.folder === "src/b")).toBe(true);
+  });
+
+  it("builds a validated Mermaid diagram from real edges only and a Gitingest-style digest", () => {
+    const src: Record<string, string> = {
+      "src/web/page.ts": 'import { helper } from "../lib/helper";',
+      "src/lib/helper.ts": "export const helper = () => 1;",
+    };
+    const files = Object.keys(src).map((path) => ({ path, size: src[path]!.length }));
+    const facts = analyzeRepo(files, src);
+
+    const mermaid = buildValidatedMermaidDiagram(facts);
+    expect(mermaid).toContain("flowchart LR");
+    expect(mermaid).toContain("src/web");
+    expect(mermaid).toContain("src/lib");
+    expect(mermaid).toContain("-->|1|");
+
+    const digest = buildRepoDigest("owner/demo", src);
+    expect(digest).toContain("# Repository Digest: owner/demo");
+    expect(digest).toContain("Files included: 2");
+    expect(digest).toContain("=== src/web/page.ts ===");
   });
 });
 
