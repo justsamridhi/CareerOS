@@ -22,6 +22,7 @@ export interface SarvamRequestFailure {
   ok: false;
   code: SarvamErrorCode;
   status?: number;
+  errorBody?: string;
 }
 
 export type SarvamResponse<T> = SarvamRequestResult<T> | SarvamRequestFailure;
@@ -56,14 +57,20 @@ async function executeSarvamFetch<T>(
       });
 
       if (response.status === 429) {
-        return { ok: false, code: "RATE_LIMITED", status: 429 };
+        const rawErr = await response.text().catch(() => "");
+        const snippet = rawErr.replace(/[\r\n]+/g, " ").slice(0, 300);
+        console.warn("[sarvam] HTTP 429 rate limited", { status: 429, errorBody: snippet });
+        return { ok: false, code: "RATE_LIMITED", status: 429, errorBody: snippet };
       }
 
       if (!response.ok) {
+        const rawErr = await response.text().catch(() => "");
+        const snippet = rawErr.replace(/[\r\n]+/g, " ").slice(0, 300);
         if (attempt < maxRetries && isTransientStatus(response.status)) {
           continue;
         }
-        return { ok: false, code: "HTTP_ERROR", status: response.status };
+        console.warn("[sarvam] HTTP error", { status: response.status, errorBody: snippet });
+        return { ok: false, code: "HTTP_ERROR", status: response.status, errorBody: snippet };
       }
 
       try {

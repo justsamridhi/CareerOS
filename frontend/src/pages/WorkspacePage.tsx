@@ -8,16 +8,11 @@ import {
   Info,
   Mic,
   RefreshCw,
-  Swords,
 } from "lucide-react";
 import { DashboardShell } from "../components/DashboardShell";
 import { CareerExplorerPanel } from "../components/workspace/CareerExplorerPanel";
-import { DebateArenaPanel } from "../components/workspace/DebateArenaPanel";
-import { LanguageExchangePanel } from "../components/workspace/LanguageExchangePanel";
-import { LanguagePreferencesPanel } from "../components/workspace/LanguagePreferencesPanel";
-import { SoftSkillsPanel } from "../components/workspace/SoftSkillsPanel";
-import { SpeakFlowCorePanel } from "../components/workspace/SpeakFlowCorePanel";
-import { VocabularyPanel } from "../components/workspace/VocabularyPanel";
+import { RepoLensPanel } from "../components/workspace/RepoLensPanel";
+import { SpeakFlowShell } from "../components/workspace/SpeakFlowShell";
 import { CAREER_ROLES } from "../data/roles";
 import { careersApi, type CareerRoleDto } from "../services/careersApi";
 import { profileApi } from "../services/profileApi";
@@ -31,14 +26,6 @@ const TABS = [
 ] as const;
 
 type WorkspaceTab = (typeof TABS)[number]["id"];
-type SpeakFlowMode =
-  | "softskills"
-  | "languages"
-  | "speaking"
-  | "debate"
-  | "arena"
-  | "community"
-  | "vocabulary";
 
 const TAB_HEADLINES: Record<WorkspaceTab, string> = {
   explorer: "Explore roles that fit your strengths.",
@@ -60,9 +47,6 @@ export function WorkspacePage() {
       : "explorer";
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
-  const [speakFlowMode, setSpeakFlowMode] = useState<SpeakFlowMode>(
-    isLegacyDebate ? "debate" : "softskills",
-  );
 
   // Simulator state (loaded strictly from server profile)
   const [simLoading, setSimLoading] = useState(false);
@@ -73,15 +57,9 @@ export function WorkspacePage() {
   const [submissionText, setSubmissionText] = useState("");
   const [simulatorNotice, setSimulatorNotice] = useState<string | null>(null);
 
-  // RepoLens state
-  const [repoUrl, setRepoUrl] = useState("");
-  const [repoError, setRepoError] = useState<string | null>(null);
-  const [repoNotice, setRepoNotice] = useState<string | null>(null);
-
   useEffect(() => {
     if (paramTab === "debate") {
       setActiveTab("speakflow");
-      setSpeakFlowMode("debate");
       return;
     }
     if (paramTab && TABS.some((t) => t.id === paramTab)) {
@@ -164,24 +142,6 @@ export function WorkspacePage() {
     addActivity("Drafted simulator submission", matchedTaskRole.sampleTask.title);
     setSimulatorNotice(
       "Draft saved for this session. Automated feedback isn't available yet.",
-    );
-  };
-
-  const handleRepoSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    setRepoError(null);
-    setRepoNotice(null);
-
-    const trimmed = repoUrl.trim();
-    const valid = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/.test(trimmed);
-    if (!valid) {
-      setRepoError("Enter a valid public GitHub URL, e.g. https://github.com/owner/repository");
-      return;
-    }
-
-    addActivity("Queued RepoLens URL", trimmed);
-    setRepoNotice(
-      "URL format looks valid. Full repository walkthroughs aren't available yet.",
     );
   };
 
@@ -365,178 +325,10 @@ export function WorkspacePage() {
         )}
 
         {activeTab === "speakflow" && (
-          <div className="mx-auto max-w-3xl space-y-6">
-            <div
-              role="tablist"
-              aria-label="SpeakFlow modes"
-              className="inline-flex flex-wrap gap-1 rounded-full border border-[#0B2545]/10 bg-white/75 p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={speakFlowMode === "softskills"}
-                onClick={() => setSpeakFlowMode("softskills")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${
-                  speakFlowMode === "softskills"
-                    ? "bg-[#0B2545] text-[#FAF6F0]"
-                    : "text-[#45515E] hover:text-[#0B2545]"
-                }`}
-              >
-                <span>Soft Skills Simulator</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={speakFlowMode === "languages"}
-                onClick={() => setSpeakFlowMode("languages")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${
-                  speakFlowMode === "languages"
-                    ? "bg-[#0B2545] text-[#FAF6F0]"
-                    : "text-[#45515E] hover:text-[#0B2545]"
-                }`}
-              >
-                <span>Languages</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={speakFlowMode === "speaking"}
-                onClick={() => setSpeakFlowMode("speaking")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${
-                  speakFlowMode === "speaking"
-                    ? "bg-[#0B2545] text-[#FAF6F0]"
-                    : "text-[#45515E] hover:text-[#0B2545]"
-                }`}
-              >
-                <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Speaking prompt</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={speakFlowMode === "debate"}
-                onClick={() => setSpeakFlowMode("debate")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${
-                  speakFlowMode === "debate"
-                    ? "bg-[#0B2545] text-[#FAF6F0]"
-                    : "text-[#45515E] hover:text-[#0B2545]"
-                }`}
-              >
-                <Swords className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Debate practice</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={speakFlowMode === "arena"}
-                onClick={() => setSpeakFlowMode("arena")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${
-                  speakFlowMode === "arena"
-                    ? "bg-[#0B2545] text-[#FAF6F0]"
-                    : "text-[#45515E] hover:text-[#0B2545]"
-                }`}
-              >
-                <span>Debate Arena</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={speakFlowMode === "community"}
-                onClick={() => setSpeakFlowMode("community")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${
-                  speakFlowMode === "community"
-                    ? "bg-[#0B2545] text-[#FAF6F0]"
-                    : "text-[#45515E] hover:text-[#0B2545]"
-                }`}
-              >
-                <span>Community</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={speakFlowMode === "vocabulary"}
-                onClick={() => setSpeakFlowMode("vocabulary")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${
-                  speakFlowMode === "vocabulary"
-                    ? "bg-[#0B2545] text-[#FAF6F0]"
-                    : "text-[#45515E] hover:text-[#0B2545]"
-                }`}
-              >
-                <span>Vocabulary</span>
-              </button>
-            </div>
-
-            {speakFlowMode === "softskills" && <SoftSkillsPanel />}
-
-            {speakFlowMode === "languages" && <LanguagePreferencesPanel />}
-
-            {speakFlowMode === "speaking" && <SpeakFlowCorePanel initialMode="practice" />}
-
-            {speakFlowMode === "debate" && <SpeakFlowCorePanel initialMode="debate" />}
-
-            {speakFlowMode === "arena" && <DebateArenaPanel />}
-
-            {speakFlowMode === "community" && <LanguageExchangePanel />}
-
-            {speakFlowMode === "vocabulary" && <VocabularyPanel />}
-          </div>
+          <SpeakFlowShell initialSection={isLegacyDebate ? "debate" : "rehearse"} />
         )}
 
-        {activeTab === "repolens" && (
-          <div className="mx-auto max-w-3xl rounded-3xl border border-[#0B2545]/10 bg-white/85 p-6 shadow-sm sm:p-8">
-            <p className="text-xs font-semibold tracking-wider text-[#2E6F9E] uppercase">
-              RepoLens
-            </p>
-            <h2 className="mt-1 text-2xl font-semibold text-[#0B2545]">
-              Understand your GitHub project from actual files
-            </h2>
-            <p className="mt-2 text-sm text-[#5A6470]">
-              Enter a public repository URL to prepare an evidence-backed architecture walkthrough
-              and 5-slide placement presentation.
-            </p>
-
-            <form onSubmit={handleRepoSubmit} noValidate className="mt-6 space-y-4">
-              <div>
-                <label htmlFor="repo-url" className="block text-sm font-medium text-[#0B2545]">
-                  GitHub repository URL
-                </label>
-                <input
-                  id="repo-url"
-                  type="url"
-                  value={repoUrl}
-                  onChange={(e) => {
-                    setRepoUrl(e.target.value);
-                    if (repoError) setRepoError(null);
-                  }}
-                  placeholder="https://github.com/username/project"
-                  className="mt-1.5 w-full rounded-xl border border-[#0B2545]/15 bg-[#FAF6F0]/60 px-4 py-3 text-sm focus:border-[#2E6F9E] focus:outline-none"
-                />
-                {repoError && (
-                  <p role="alert" className="mt-1.5 text-xs text-red-700">
-                    {repoError}
-                  </p>
-                )}
-              </div>
-
-              <button
-                type="submit"
-                className="rounded-full bg-[#0B2545] px-6 py-2.5 text-sm font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E]"
-              >
-                Validate Repository URL
-              </button>
-            </form>
-
-            {repoNotice && (
-              <div
-                role="status"
-                className="mt-5 flex items-start gap-2 rounded-xl border border-[#2E6F9E]/20 bg-[#DCEBF5]/45 p-3.5 text-xs text-[#0B2545]"
-              >
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#2E6F9E]" />
-                <span>{repoNotice}</span>
-              </div>
-            )}
-          </div>
-        )}
+        {activeTab === "repolens" && <RepoLensPanel />}
       </div>
     </DashboardShell>
   );
