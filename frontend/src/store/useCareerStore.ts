@@ -9,11 +9,12 @@ export interface ActivityEntry {
   timestamp: string;
 }
 
-export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
+export type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "error";
 
 export interface CareerState {
   user: AuthUser | null;
   authStatus: AuthStatus;
+  authError: string | null;
   sessionEmail: string | null;
   profile: ProfileDraft;
   profileSaved: boolean;
@@ -37,6 +38,7 @@ function nowLabel(): string {
 export const useCareerStore = create<CareerState>((set) => ({
   user: null,
   authStatus: "loading",
+  authError: null,
   sessionEmail: null,
   profile: { ...EMPTY_PROFILE_DRAFT },
   profileSaved: false,
@@ -50,6 +52,7 @@ export const useCareerStore = create<CareerState>((set) => ({
     set((state) => ({
       user,
       authStatus: "authenticated",
+      authError: null,
       sessionEmail: user.email,
       profile: {
         ...state.profile,
@@ -58,23 +61,31 @@ export const useCareerStore = create<CareerState>((set) => ({
     })),
 
   checkSession: async () => {
+    set({ authStatus: "loading", authError: null });
     const result = await authApi.me();
     if (result.ok) {
       const user = result.data.user;
       set((state) => ({
         user,
         authStatus: "authenticated",
+        authError: null,
         sessionEmail: user.email,
         profile: {
           ...state.profile,
           fullName: state.profile.fullName || user.fullName,
         },
       }));
-    } else {
+    } else if (result.status === 401) {
       set({
         user: null,
         authStatus: "unauthenticated",
+        authError: null,
         sessionEmail: null,
+      });
+    } else {
+      set({
+        authStatus: "error",
+        authError: result.message,
       });
     }
   },
@@ -137,6 +148,7 @@ export const useCareerStore = create<CareerState>((set) => ({
     set({
       user: null,
       authStatus: "unauthenticated",
+      authError: null,
       sessionEmail: null,
       profile: { ...EMPTY_PROFILE_DRAFT },
       profileSaved: false,

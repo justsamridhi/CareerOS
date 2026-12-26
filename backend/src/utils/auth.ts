@@ -67,7 +67,8 @@ export function getSessionCookieOptions(): CookieOptions {
   return {
     httpOnly: true,
     secure: isProduction,
-    sameSite: isProduction ? "none" : "lax",
+    // SameSite=Lax works cleanly in both local Vite proxy and Vercel /api rewrite (same-origin)
+    sameSite: "lax",
     path: "/",
     maxAge: ONE_DAY_MS,
   };
@@ -77,7 +78,7 @@ export function getClearCookieOptions(): CookieOptions {
   return {
     httpOnly: true,
     secure: isProduction,
-    sameSite: isProduction ? "none" : "lax",
+    sameSite: "lax",
     path: "/",
   };
 }

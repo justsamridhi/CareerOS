@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -64,6 +64,7 @@ export function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -125,50 +126,58 @@ export function AuthPage() {
   ];
 
   const handleSignIn = async (values: SignInValues) => {
-    if (submitting) return;
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     setServerError(null);
     setNotice(null);
 
-    const result = await authApi.login({
-      email: values.email.trim().toLowerCase(),
-      password: values.password,
-    });
+    try {
+      const result = await authApi.login({
+        email: values.email.trim().toLowerCase(),
+        password: values.password,
+      });
 
-    if (!result.ok) {
-      setServerError(result.message);
+      if (!result.ok) {
+        setServerError(result.message);
+        return;
+      }
+
+      const sessionResult = await authApi.me();
+      const activeUser = sessionResult.ok ? sessionResult.data.user : result.data.user;
+      setAuthenticatedUser(activeUser);
+      navigate(activeUser.profileCompleted ? "/dashboard" : "/onboarding", { replace: true });
+    } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
-      return;
     }
-
-    const sessionResult = await authApi.me();
-    const activeUser = sessionResult.ok ? sessionResult.data.user : result.data.user;
-    setAuthenticatedUser(activeUser);
-    setSubmitting(false);
-    navigate(activeUser.profileCompleted ? "/dashboard" : "/onboarding", { replace: true });
   };
 
   const handleSignUp = async (values: SignUpValues) => {
-    if (submitting) return;
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     setServerError(null);
     setNotice(null);
 
-    const result = await authApi.signup({
-      fullName: values.fullName.trim(),
-      email: values.email.trim().toLowerCase(),
-      password: values.password,
-    });
+    try {
+      const result = await authApi.signup({
+        fullName: values.fullName.trim(),
+        email: values.email.trim().toLowerCase(),
+        password: values.password,
+      });
 
-    if (!result.ok) {
-      setServerError(result.message);
+      if (!result.ok) {
+        setServerError(result.message);
+        return;
+      }
+
+      setAuthenticatedUser(result.data.user);
+      navigate("/onboarding", { replace: true });
+    } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
-      return;
     }
-
-    setAuthenticatedUser(result.data.user);
-    setSubmitting(false);
-    navigate("/onboarding", { replace: true });
   };
 
   const handleForgot = (_values: ForgotValues) => {
@@ -299,26 +308,12 @@ export function AuthPage() {
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between">
-                        <label
-                          htmlFor="signin-password"
-                          className="block text-sm font-medium text-[#0B2545]"
-                        >
-                          Password
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const email = signInForm.getValues("email");
-                            if (email) forgotForm.setValue("email", email);
-                            setForgotMode(true);
-                            setNotice(null);
-                          }}
-                          className="text-xs font-medium text-[#2E6F9E] hover:underline"
-                        >
-                          Forgot password?
-                        </button>
-                      </div>
+                      <label
+                        htmlFor="signin-password"
+                        className="block text-sm font-medium text-[#0B2545]"
+                      >
+                        Password
+                      </label>
                       <div className="relative mt-1.5">
                         <input
                           id="signin-password"

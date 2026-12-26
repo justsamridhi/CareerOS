@@ -6,6 +6,7 @@ import helmet from "helmet";
 import { env, isProduction } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { authRouter } from "./routes/auth.js";
+import { careersRouter } from "./routes/careers.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { healthRouter } from "./routes/health.js";
 import { profileRouter } from "./routes/profile.js";
@@ -13,7 +14,8 @@ import { profileRouter } from "./routes/profile.js";
 export function createApp() {
   const app = express();
 
-  // Required for secure cookies & accurate IP rate limiting behind Render's proxy
+  // Required for secure cookies & accurate client IP rate limiting behind proxies.
+  // Set trust proxy to 1 on Render directly, or configure TRUST_PROXY_HOPS=2 behind Vercel rewrite + Render.
   if (isProduction) {
     app.set("trust proxy", 1);
   }
@@ -52,6 +54,7 @@ export function createApp() {
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/profile", profileRouter);
   app.use("/api/v1/dashboard", dashboardRouter);
+  app.use("/api/v1/careers", careersRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

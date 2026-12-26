@@ -137,25 +137,67 @@ describe("CareerOS frontend pages", () => {
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
     unmount();
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          success: true,
-          data: {
-            user: {
-              id: "u1",
-              fullName: "Asha Rao",
-              email: "asha@example.com",
-              role: "student",
-              profileCompleted: true,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              user: {
+                id: "u1",
+                fullName: "Asha Rao",
+                email: "asha@example.com",
+                role: "student",
+                profileCompleted: true,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              },
             },
-          },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              user: {
+                id: "u1",
+                fullName: "Asha Rao",
+                role: "student",
+                profileCompleted: true,
+              },
+              profile: {
+                careerInterests: [],
+                customInterest: "",
+                rolesAndCourses: [],
+                primaryGoal: "",
+                experienceLevel: "",
+                skillsCount: 0,
+                onboardingStatus: "completed",
+                selectedStartingRole: "",
+              },
+              metrics: {
+                enrolledCareerPaths: 0,
+                completedSimulations: 0,
+                skillsListed: 0,
+                communicationSessions: 0,
+              },
+              activeWork: null,
+              recentActivity: [],
+              applications: {
+                status: "not_implemented",
+                activeCount: 0,
+                upcomingDeadlines: 0,
+                items: [],
+              },
+              recommendedActions: [],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
 
     await useCareerStore.getState().checkSession();
     expect(useCareerStore.getState().authStatus).toBe("authenticated");
@@ -177,15 +219,117 @@ describe("CareerOS frontend pages", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("heading", { name: /Welcome/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Welcome back, Asha Rao\./i }),
+    ).toBeInTheDocument();
   });
 
-  it("handles network failures gracefully during session restoration", async () => {
+  it("keeps user out of logged-out state on network/5xx errors and shows Retry on protected routes", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    await useCareerStore.getState().checkSession();
+    expect(useCareerStore.getState().authStatus).toBe("error");
+    expect(useCareerStore.getState().authError).toBeTruthy();
+
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <Routes>
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/auth" element={<AuthPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("heading", { name: /Unable to verify session/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("treats HTTP 401 from /me as unauthenticated and shows loading state while checking session", async () => {
+    useCareerStore.setState({ authStatus: "loading", authError: null });
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <Routes>
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Checking your session/i)).toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          error: { code: "UNAUTHENTICATED", message: "Authentication required." },
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      ),
+    );
 
     await useCareerStore.getState().checkSession();
     expect(useCareerStore.getState().authStatus).toBe("unauthenticated");
     expect(useCareerStore.getState().user).toBeNull();
+  });
+
+  it("prevents duplicate requests when Sign In submit is double-clicked", async () => {
+    let resolveLogin!: (res: Response) => void;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveLogin = resolve;
+        }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/auth?mode=signin"]}>
+        <Routes>
+          <Route path="/auth" element={<AuthPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "double@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "Password1" },
+    });
+
+    const btn = screen.getByRole("button", { name: "Sign In" });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    resolveLogin(
+      new Response(
+        JSON.stringify({
+          success: false,
+          error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password." },
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Invalid email or password.");
+    });
   });
 
   it("validates AI-pasted onboarding JSON and walks through the guided profile setup modal", async () => {
@@ -365,7 +509,36 @@ describe("CareerOS frontend pages", () => {
     expect(screen.getByText("Complete profile")).toBeInTheDocument();
   });
 
-  it("renders all five Career Workspace tabs", () => {
+  it("renders all five Career Workspace tabs and loads live Career Explorer data", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            careers: [
+              {
+                id: "c1",
+                slug: "registered-nurse",
+                title: "Registered Nurse",
+                industry: "Healthcare",
+                description: "Deliver direct patient care.",
+                responsibilities: ["Assess patient vitals"],
+                requiredSkills: ["Triage"],
+                competencies: ["Empathy"],
+                experienceLevel: "all",
+                workEnvironment: "Hospitals and clinics",
+                typicalRoles: ["Staff Nurse"],
+                dayInLife: "Receive shift handover.",
+              },
+            ],
+            industries: ["Healthcare", "Technology"],
+            pagination: { page: 1, limit: 6, total: 1, totalPages: 1 },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
     render(
       <MemoryRouter initialEntries={["/workspace"]}>
         <WorkspacePage />
@@ -381,5 +554,8 @@ describe("CareerOS frontend pages", () => {
     ]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
+
+    expect(await screen.findByRole("heading", { name: "Registered Nurse" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Healthcare" })).toBeInTheDocument();
   });
 });

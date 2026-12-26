@@ -210,5 +210,34 @@ describe("Backend Authentication API", () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe("CSRF_ORIGIN_MISMATCH");
   });
+
+  it("rejects tampered JWT tokens and returns 503 when MongoDB is unavailable", async () => {
+    const tampered = await request(app)
+      .get("/api/v1/auth/me")
+      .set("Cookie", `${AUTH_COOKIE_NAME}=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.bad-sig`);
+    expect(tampered.status).toBe(401);
+    expect(tampered.body.error.code).toBe("INVALID_SESSION");
+
+    vi.spyOn(UserModel, "findOne").mockImplementationOnce((() => ({
+      select: () => ({
+        exec: async () => {
+          const err = new Error("Topology closed");
+          err.name = "MongooseServerSelectionError";
+          throw err;
+        },
+      }),
+      exec: async () => {
+        const err = new Error("Topology closed");
+        err.name = "MongooseServerSelectionError";
+        throw err;
+      },
+    })) as never);
+
+    const dbDown = await request(app)
+      .post("/api/v1/auth/login")
+      .send({ email: "dev@example.com", password: "Password1" });
+    expect(dbDown.status).toBe(503);
+    expect(dbDown.body.error.code).toBe("DATABASE_UNAVAILABLE");
+  });
 });
 

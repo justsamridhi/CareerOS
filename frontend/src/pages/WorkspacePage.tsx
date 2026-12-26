@@ -13,6 +13,7 @@ import {
   Swords,
 } from "lucide-react";
 import { AppShell } from "../components/AppShell";
+import { CareerExplorerPanel } from "../components/workspace/CareerExplorerPanel";
 import { CAREER_ROLES, DEBATE_PROMPTS, SPEAKING_TOPICS } from "../data/roles";
 import { useCareerStore } from "../store/useCareerStore";
 
@@ -28,7 +29,7 @@ type WorkspaceTab = (typeof TABS)[number]["id"];
 
 export function WorkspacePage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { enrolledRoleIds, toggleEnrollment, addActivity } = useCareerStore();
+  const { enrolledRoleIds, addActivity } = useCareerStore();
 
   const paramTab = searchParams.get("tab") as WorkspaceTab | null;
   const initialTab: WorkspaceTab = TABS.some((t) => t.id === paramTab)
@@ -36,7 +37,6 @@ export function WorkspacePage() {
     : "explorer";
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
-  const [selectedRoleId, setSelectedRoleId] = useState<string>(CAREER_ROLES[0]!.id);
 
   // Simulator state
   const [submissionText, setSubmissionText] = useState("");
@@ -83,10 +83,8 @@ export function WorkspacePage() {
     setSearchParams({ tab }, { replace: true });
   };
 
-  const selectedRole =
-    CAREER_ROLES.find((r) => r.id === selectedRoleId) ?? CAREER_ROLES[0]!;
   const simulatorRole =
-    CAREER_ROLES.find((r) => enrolledRoleIds.includes(r.id)) ?? selectedRole;
+    CAREER_ROLES.find((r) => enrolledRoleIds.includes(r.id)) ?? CAREER_ROLES[0]!;
   const activeDebate =
     DEBATE_PROMPTS.find((d) => d.id === debateId) ?? DEBATE_PROMPTS[0];
 
@@ -184,99 +182,7 @@ export function WorkspacePage() {
       {/* Tab panels */}
       <div className="pt-8">
         {activeTab === "explorer" && (
-          <div className="grid gap-8 lg:grid-cols-[1fr_1.15fr]">
-            <ul className="divide-y divide-[#0B2545]/10 border-y border-[#0B2545]/10">
-              {CAREER_ROLES.map((role) => {
-                const isSelected = role.id === selectedRole.id;
-                const isEnrolled = enrolledRoleIds.includes(role.id);
-                return (
-                  <li key={role.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedRoleId(role.id)}
-                      className={`flex w-full items-center justify-between gap-4 px-3 py-4 text-left ${
-                        isSelected ? "bg-[#DCEBF5]/55" : "hover:bg-white/60"
-                      }`}
-                    >
-                      <div>
-                        <p className="font-semibold text-[#0B2545]">{role.title}</p>
-                        <p className="text-xs text-[#5A6470]">{role.track}</p>
-                      </div>
-                      {isEnrolled && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#0B2545] px-2.5 py-1 text-[11px] font-medium text-[#FAF6F0]">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Enrolled
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-
-            <div className="rounded-3xl border border-[#0B2545]/10 bg-white/85 p-6 shadow-sm sm:p-8">
-              <p className="text-xs font-semibold tracking-wider text-[#2E6F9E] uppercase">
-                {selectedRole.track}
-              </p>
-              <h2 className="mt-1.5 text-2xl font-semibold text-[#0B2545]">
-                {selectedRole.title}
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-[#5A6470]">
-                {selectedRole.summary}
-              </p>
-
-              <div className="mt-6 grid gap-6 sm:grid-cols-2">
-                <div>
-                  <h3 className="text-xs font-semibold tracking-wide text-[#0B2545] uppercase">
-                    Typical responsibilities
-                  </h3>
-                  <ul className="mt-2.5 space-y-1.5 text-sm text-[#5A6470]">
-                    {selectedRole.responsibilities.map((item) => (
-                      <li key={item}>• {item}</li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <h3 className="text-xs font-semibold tracking-wide text-[#0B2545] uppercase">
-                    Core skills
-                  </h3>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {selectedRole.coreSkills.map((skill) => (
-                      <span
-                        key={skill}
-                        className="rounded-full bg-[#DCEBF5]/75 px-3 py-1 text-xs font-medium text-[#0B2545]"
-                      >
-                        {skill}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-[#0B2545]/10 pt-5">
-                <button
-                  type="button"
-                  onClick={() => toggleEnrollment(selectedRole.id, selectedRole.title)}
-                  className={`rounded-full px-6 py-2.5 text-sm font-semibold ${
-                    enrolledRoleIds.includes(selectedRole.id)
-                      ? "border border-[#0B2545]/20 bg-white text-[#0B2545] hover:bg-[#F3EDE2]"
-                      : "bg-[#0B2545] text-[#FAF6F0] hover:bg-[#2E6F9E]"
-                  }`}
-                >
-                  {enrolledRoleIds.includes(selectedRole.id)
-                    ? "Remove from Enrolled"
-                    : "Enrol in This Role"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchTab("simulator")}
-                  className="text-sm font-semibold text-[#2E6F9E] hover:text-[#0B2545]"
-                >
-                  Preview role task →
-                </button>
-              </div>
-            </div>
-          </div>
+          <CareerExplorerPanel onOpenSimulator={() => switchTab("simulator")} />
         )}
 
         {activeTab === "simulator" && (
