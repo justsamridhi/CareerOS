@@ -11,7 +11,15 @@ const envSchema = z.object({
   COOKIE_SECRET: z.string().min(16).optional(),
   SARVAM_API_KEY: z.string().trim().min(1).optional(),
   SARVAM_MODEL: z.string().trim().min(1).default("sarvam-105b"),
+  SARVAM_CONVERSATION_MODEL: z.string().trim().min(1).default("sarvam-105b-conversations"),
   SARVAM_EMBEDDING_MODEL: z.string().trim().min(1).default("embeddinggemma-2"),
+  SARVAM_TTS_MODEL: z.string().trim().min(1).default("bulbul:v4-flash"),
+  SARVAM_STT_MODEL: z.string().trim().min(1).default("saaras:v4"),
+  LIVEKIT_URL: z.string().url().optional(),
+  LIVEKIT_API_KEY: z.string().trim().min(1).optional(),
+  LIVEKIT_API_SECRET: z.string().trim().min(1).optional(),
+  N8N_WEBHOOK_BASE_URL: z.string().url().optional(),
+  N8N_WEBHOOK_SECRET: z.string().trim().min(16).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
