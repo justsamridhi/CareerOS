@@ -1,8 +1,12 @@
+import ts from "typescript";
+
 /**
- * Deterministic static code analysis for RepoLens.
- * Zero AI here — every fact, route, model, import, and call chain is read from code.
+ * Deterministic static code analysis for RepoLens using the TypeScript compiler API.
+ * Zero AI here — every fact, import, mount, route, model, and call chain is read from code.
  * Never executes repository code.
  */
+
+export const ANALYZER_VERSION = "2";
 
 export interface RepoFile {
   path: string;
@@ -28,14 +32,50 @@ export interface RepoGraph {
 export interface ModelDef {
   name: string;
   file: string;
+  line: number;
   kind: "mongoose" | "prisma" | "sqlalchemy";
+}
+
+export interface RouterMount {
+  prefix: string;
+  routerSymbol: string;
+  routerFile: string | null;
+  mountFile: string;
+  mountLine: number;
+}
+
+export interface RouteHandler {
+  method: string;
+  path: string;
+  fullUrl: string;
+  file: string;
+  line: number;
+  model: string | null;
 }
 
 export interface RepoFlowChain {
   from: string;
+  fromLine?: number;
   url: string;
   to: string;
+  toLine?: number;
   model: string | null;
+}
+
+export interface EdgeProof {
+  fromModule: string;
+  toModule: string;
+  fromFile: string;
+  fromLine: number;
+  toFile: string;
+  kind: "import" | "api";
+  label: string;
+}
+
+export interface FeatureSummaryItem {
+  id: string;
+  files: string[];
+  fileCount: number;
 }
 
 export interface SkipReport {
@@ -53,9 +93,107 @@ export interface SkipReport {
 export interface CodeChunk {
   id: string;
   folder: string;
+  feature: string;
   files: string[];
   approxTokens: number;
   content: string;
+}
+
+export interface ChunkBudgetLimits {
+  maxChunks?: number;
+  maxTokens?: number;
+}
+
+export interface OmittedChunkInfo {
+  id: string;
+  feature: string;
+  files: string[];
+  approxTokens: number;
+  reason: "max_chunks" | "max_tokens";
+}
+
+export const DEFAULT_CHUNK_BUDGET: Required<ChunkBudgetLimits> = {
+  maxChunks: 28,
+  maxTokens: 90_000,
+};
+
+/**
+ * Selects chunks within configurable maxChunks & maxTokens budgets:
+ *   Pass 1: guarantees EVERY distinct feature gets at least one chunk (if possible).
+ *   Pass 2: fills remaining budget with highest-priority chunks first.
+ * Reports every omitted chunk and the exact reason it was left out.
+ */
+export function selectFeatureChunksWithBudget(
+  chunks: CodeChunk[],
+  limits: ChunkBudgetLimits = {},
+): {
+  selected: CodeChunk[];
+  omitted: OmittedChunkInfo[];
+  totalTokens: number;
+  estimatedAiCalls: number;
+} {
+  const maxChunks = Math.max(1, limits.maxChunks ?? DEFAULT_CHUNK_BUDGET.maxChunks);
+  const maxTokens = Math.max(1000, limits.maxTokens ?? DEFAULT_CHUNK_BUDGET.maxTokens);
+
+  const scoreChunk = (c: CodeChunk) =>
+    Math.min(...c.files.map((f) => fileImportanceScore(f)));
+
+  const sorted = [...chunks].sort(
+    (a, b) => scoreChunk(a) - scoreChunk(b) || b.files.length - a.files.length || a.id.localeCompare(b.id),
+  );
+
+  const selected: CodeChunk[] = [];
+  const selectedIds = new Set<string>();
+  const coveredFeatures = new Set<string>();
+  const omitted: OmittedChunkInfo[] = [];
+  let totalTokens = 0;
+
+  // Pass 1: guarantee at least one chunk per distinct feature.
+  for (const ch of sorted) {
+    if (coveredFeatures.has(ch.feature)) continue;
+    if (selected.length >= maxChunks) break;
+    if (totalTokens + ch.approxTokens > maxTokens && selected.length > 0) continue;
+    selected.push(ch);
+    selectedIds.add(ch.id);
+    coveredFeatures.add(ch.feature);
+    totalTokens += ch.approxTokens;
+  }
+
+  // Pass 2: fill remaining budget with highest-priority chunks.
+  for (const ch of sorted) {
+    if (selectedIds.has(ch.id)) continue;
+    if (selected.length >= maxChunks) {
+      omitted.push({
+        id: ch.id,
+        feature: ch.feature,
+        files: ch.files,
+        approxTokens: ch.approxTokens,
+        reason: "max_chunks",
+      });
+      continue;
+    }
+    if (totalTokens + ch.approxTokens > maxTokens) {
+      omitted.push({
+        id: ch.id,
+        feature: ch.feature,
+        files: ch.files,
+        approxTokens: ch.approxTokens,
+        reason: "max_tokens",
+      });
+      continue;
+    }
+    selected.push(ch);
+    selectedIds.add(ch.id);
+    totalTokens += ch.approxTokens;
+  }
+
+  return {
+    selected,
+    omitted,
+    totalTokens,
+    // chunk summaries + 1 final repo story call
+    estimatedAiCalls: selected.length + 1,
+  };
 }
 
 export interface RepoFacts {
@@ -71,6 +209,10 @@ export interface RepoFacts {
   keyFiles: string[];
   approxTokens: number;
   skipReport: SkipReport;
+  features?: FeatureSummaryItem[];
+  mounts?: RouterMount[];
+  edgeProofs?: EdgeProof[];
+  omittedChunks?: OmittedChunkInfo[];
 }
 
 export interface BudgetLimits {
@@ -80,18 +222,16 @@ export interface BudgetLimits {
   maxApproxTokens?: number;
 }
 
-/** Generous large-repo budgets (no fixed 60-file cap). */
 export const DEFAULT_REPO_LIMITS: Required<BudgetLimits> = {
-  maxFiles: 300,
+  maxFiles: 350,
   maxFileBytes: 250_000,
-  maxTotalBytes: 3_000_000,
-  maxApproxTokens: 600_000,
+  maxTotalBytes: 4_000_000,
+  maxApproxTokens: 800_000,
 };
 
 const SKIP_DIR =
   /(^|\/)(node_modules|dist|build|out|vendor|\.git|\.next|coverage|__pycache__|venv|\.venv|target|bin|obj)\//i;
 
-// Never read likely secrets, even if accidentally committed.
 const SECRET_FILE =
   /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx|keystore|jks)|id_rsa(\.pub)?|id_ed25519|credentials.*\.json|serviceAccount.*\.json|secrets?\.(json|ya?ml|toml))$/i;
 
@@ -126,6 +266,7 @@ const LANG_MAP: Record<string, string> = {
   prisma: "Prisma",
 };
 
+const JS_TS_FILE = /\.(ts|tsx|js|jsx|mjs|cjs)$/i;
 const CODE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|py|prisma)$/i;
 const MANIFEST_FILE =
   /(^|\/)(package\.json|requirements\.txt|pyproject\.toml|go\.mod|pom\.xml|Cargo\.toml)$/i;
@@ -147,6 +288,7 @@ const KNOWN_STACK: Record<string, string> = {
   "@supabase/supabase-js": "Supabase",
   firebase: "Firebase",
   tailwindcss: "Tailwind CSS",
+  "@tailwindcss/vite": "Tailwind CSS",
   flask: "Flask",
   django: "Django",
   fastapi: "FastAPI",
@@ -158,6 +300,12 @@ const KNOWN_STACK: Record<string, string> = {
   axios: "Axios",
   zod: "Zod",
   zustand: "Zustand",
+  typescript: "TypeScript",
+  vite: "Vite",
+  vitest: "Vitest",
+  jest: "Jest",
+  supertest: "Supertest",
+  "@types/node": "Node.js",
 };
 
 export function estimateTokens(text: string): number {
@@ -181,9 +329,30 @@ export function moduleOf(path: string): string {
 }
 
 /**
- * Filters out dependencies, builds, binaries, lockfiles, secrets, and oversized files,
- * then ranks remaining code files by importance within size/token/count budgets.
+ * Groups files by logical feature instead of blindly stopping at 2 folder levels.
+ * Preserves module separation for nested structures like `backend/src/modules/speakflow/rehearse/*`.
  */
+export function featureOf(path: string): string {
+  const parts = path.split("/").filter(Boolean);
+  const modIdx = parts.indexOf("modules");
+  if (modIdx >= 0 && parts.length > modIdx + 1) {
+    const first = parts[modIdx + 1]!;
+    const second = parts[modIdx + 2];
+    if (second && !second.includes(".")) {
+      return `${first}/${second}`;
+    }
+    return first;
+  }
+  if (parts.length >= 2) {
+    return parts.slice(0, Math.min(2, parts.length - 1)).join("/");
+  }
+  return "(root)";
+}
+
+function isLikelyMinified(text: string): boolean {
+  return text.length > 20_000 && text.split("\n").length < 20;
+}
+
 export function filterAndRankFiles(
   files: RepoFile[],
   limits: BudgetLimits = {},
@@ -268,19 +437,34 @@ export function filterAndRankFiles(
 }
 
 /**
- * Splits source files into folder-grouped chunks for map-reduce summarization,
- * preferring function/class boundaries when splitting very large files.
+ * Ranks downloaded files by entry-point priority + incoming dependency count (in-degree).
+ */
+export function rankFilesByImportance(
+  contents: Record<string, string>,
+  inDegree: Map<string, number>,
+): string[] {
+  return Object.keys(contents).sort((a, b) => {
+    const scoreDiff = fileImportanceScore(a) - fileImportanceScore(b);
+    if (scoreDiff !== 0) return scoreDiff;
+    const degDiff = (inDegree.get(b) ?? 0) - (inDegree.get(a) ?? 0);
+    if (degDiff !== 0) return degDiff;
+    return a.localeCompare(b);
+  });
+}
+
+/**
+ * Chunks files by logical feature, keeping functions and classes whole where possible.
  */
 export function chunkFilesByFolder(
   contents: Record<string, string>,
-  maxChunkTokens = 3500,
+  maxChunkTokens = 3200,
 ): CodeChunk[] {
-  const byFolder = new Map<string, string[]>();
+  const byFeature = new Map<string, string[]>();
   for (const path of Object.keys(contents).sort()) {
-    const folder = moduleOf(path);
-    const list = byFolder.get(folder) ?? [];
+    const feature = featureOf(path);
+    const list = byFeature.get(feature) ?? [];
     list.push(path);
-    byFolder.set(folder, list);
+    byFeature.set(feature, list);
   }
 
   const chunks: CodeChunk[] = [];
@@ -303,6 +487,7 @@ export function chunkFilesByFolder(
           end = cursor + boundary;
         }
       }
+      if (end <= cursor) end = Math.min(text.length, cursor + maxChars);
       parts.push(text.slice(cursor, end));
       cursor = end;
     }
@@ -310,7 +495,7 @@ export function chunkFilesByFolder(
   };
 
   const maxCharsPerChunk = maxChunkTokens * 4;
-  for (const [folder, paths] of byFolder) {
+  for (const [feature, paths] of byFeature) {
     let buffer = "";
     let bufFiles: string[] = [];
     let chunkIdx = 1;
@@ -318,8 +503,9 @@ export function chunkFilesByFolder(
     const flush = () => {
       if (!buffer.trim()) return;
       chunks.push({
-        id: `${folder}#${chunkIdx++}`,
-        folder,
+        id: `${feature}#${chunkIdx++}`,
+        folder: moduleOf(bufFiles[0] ?? feature),
+        feature,
         files: [...new Set(bufFiles)],
         approxTokens: estimateTokens(buffer),
         content: buffer,
@@ -329,7 +515,10 @@ export function chunkFilesByFolder(
     };
 
     for (const p of paths) {
-      const pieces = splitLargeFile(contents[p] ?? "", maxCharsPerChunk - 100);
+      const text = contents[p] ?? "";
+      const pieces = isLikelyMinified(text)
+        ? [text.slice(0, maxCharsPerChunk - 100)]
+        : splitLargeFile(text, maxCharsPerChunk - 100);
       for (const piece of pieces) {
         const block = `--- ${p}\n${piece}\n`;
         if (buffer && buffer.length + block.length > maxCharsPerChunk) {
@@ -396,22 +585,106 @@ function resolveImport(from: string, spec: string, all: Set<string>): string | n
   return null;
 }
 
-function extractImports(path: string, src: string): string[] {
-  const re = path.endsWith(".py")
-    ? /^\s*(?:from\s+([.\w]+)\s+import|import\s+([\w.]+))/gm
-    : /(?:\bfrom\s*|\brequire\(\s*|\bimport\(\s*|^\s*import\s+)["']([^"']+)["']/gm;
-  return [...src.matchAll(re)].map((m) => m[1] ?? m[2] ?? "").filter(Boolean);
+interface ParsedImport {
+  specifier: string;
+  line: number;
+  namedSymbols: string[];
 }
 
-function extractDependencies(contents: Record<string, string>): string[] {
+function lineOf(sf: ts.SourceFile, pos: number): number {
+  return sf.getLineAndCharacterOfPosition(pos).line + 1;
+}
+
+function scriptKindFor(filePath: string): ts.ScriptKind {
+  if (filePath.endsWith(".tsx")) return ts.ScriptKind.TSX;
+  if (filePath.endsWith(".jsx")) return ts.ScriptKind.JSX;
+  if (filePath.endsWith(".js") || filePath.endsWith(".mjs") || filePath.endsWith(".cjs")) {
+    return ts.ScriptKind.JS;
+  }
+  return ts.ScriptKind.TS;
+}
+
+/**
+ * Parses JS/TS imports safely using the TypeScript compiler AST (never executes code).
+ */
+function extractImportsAst(filePath: string, src: string): ParsedImport[] {
+  if (filePath.endsWith(".py")) {
+    const out: ParsedImport[] = [];
+    const lines = src.split("\n");
+    lines.forEach((line, idx) => {
+      const m = line.match(/^\s*(?:from\s+([.\w]+)\s+import|import\s+([\w.]+))/);
+      if (m) {
+        out.push({ specifier: m[1] ?? m[2] ?? "", line: idx + 1, namedSymbols: [] });
+      }
+    });
+    return out;
+  }
+
+  if (!JS_TS_FILE.test(filePath) || isLikelyMinified(src) || src.length > 120_000) return [];
+
+  const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true, scriptKindFor(filePath));
+  const out: ParsedImport[] = [];
+
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const namedSymbols: string[] = [];
+      if (node.importClause?.name) namedSymbols.push(node.importClause.name.text);
+      if (node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings)) {
+        for (const el of node.importClause.namedBindings.elements) {
+          namedSymbols.push(el.name.text);
+        }
+      }
+      out.push({
+        specifier: node.moduleSpecifier.text,
+        line: lineOf(sf, node.getStart(sf)),
+        namedSymbols,
+      });
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      out.push({
+        specifier: node.moduleSpecifier.text,
+        line: lineOf(sf, node.getStart(sf)),
+        namedSymbols: [],
+      });
+    } else if (
+      ts.isCallExpression(node) &&
+      node.arguments.length >= 1 &&
+      ts.isStringLiteral(node.arguments[0]!) &&
+      ((ts.isIdentifier(node.expression) && node.expression.text === "require") ||
+        node.expression.kind === ts.SyntaxKind.ImportKeyword)
+    ) {
+      out.push({
+        specifier: node.arguments[0]!.text,
+        line: lineOf(sf, node.getStart(sf)),
+        namedSymbols: [],
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sf);
+  return out;
+}
+
+function extractDependenciesAndStack(contents: Record<string, string>): {
+  dependencies: string[];
+  stack: string[];
+} {
   const deps = new Set<string>();
+  const stack = new Set<string>();
+
   for (const [p, text] of Object.entries(contents)) {
     if (p.endsWith("package.json")) {
       try {
         const j = JSON.parse(text) as {
+          engines?: { node?: string };
           dependencies?: Record<string, string>;
           devDependencies?: Record<string, string>;
         };
+        if (j.engines?.node) stack.add("Node.js");
         Object.keys({ ...j.dependencies, ...j.devDependencies }).forEach((d) => deps.add(d));
       } catch {
         // Ignore malformed package.json
@@ -425,40 +698,54 @@ function extractDependencies(contents: Record<string, string>): string[] {
       for (const k of Object.keys(KNOWN_STACK)) {
         if (new RegExp(`["']${k}[\\[<>=~"' ]`, "i").test(text)) deps.add(k);
       }
+    } else if (/api\.sarvam\.ai|SARVAM_API_KEY/i.test(text)) {
+      stack.add("Sarvam AI");
     }
   }
-  return [...deps].sort();
+
+  for (const dep of deps) {
+    const label = KNOWN_STACK[dep];
+    if (label) stack.add(label);
+  }
+
+  return {
+    dependencies: [...deps].sort(),
+    stack: [...stack].sort(),
+  };
 }
 
 function extractModels(contents: Record<string, string>): ModelDef[] {
   const out: ModelDef[] = [];
   const seen = new Set<string>();
+
   for (const [file, text] of Object.entries(contents)) {
-    // Mongoose models
+    if (text.length > 100_000 || isLikelyMinified(text)) continue;
+
     for (const m of text.matchAll(/mongoose\.model(?:<[^>]*>)?\(\s*["']([A-Za-z0-9_]+)["']/g)) {
       const key = `mongoose:${m[1]}`;
       if (!seen.has(key)) {
         seen.add(key);
-        out.push({ name: m[1]!, file, kind: "mongoose" });
+        const line = text.slice(0, m.index ?? 0).split("\n").length;
+        out.push({ name: m[1]!, file, line, kind: "mongoose" });
       }
     }
-    // Prisma models
     if (file.endsWith(".prisma")) {
       for (const m of text.matchAll(/^\s*model\s+([A-Za-z0-9_]+)\s*\{/gm)) {
         const key = `prisma:${m[1]}`;
         if (!seen.has(key)) {
           seen.add(key);
-          out.push({ name: m[1]!, file, kind: "prisma" });
+          const line = text.slice(0, m.index ?? 0).split("\n").length;
+          out.push({ name: m[1]!, file, line, kind: "prisma" });
         }
       }
     }
-    // SQLAlchemy models
     if (file.endsWith(".py")) {
       for (const m of text.matchAll(/^\s*class\s+([A-Za-z0-9_]+)\s*\([^)]*Base[^)]*\)\s*:/gm)) {
         const key = `sqlalchemy:${m[1]}`;
         if (!seen.has(key)) {
           seen.add(key);
-          out.push({ name: m[1]!, file, kind: "sqlalchemy" });
+          const line = text.slice(0, m.index ?? 0).split("\n").length;
+          out.push({ name: m[1]!, file, line, kind: "sqlalchemy" });
         }
       }
     }
@@ -466,62 +753,138 @@ function extractModels(contents: Record<string, string>): ModelDef[] {
   return out;
 }
 
-function extractRoutesAndHandlers(contents: Record<string, string>): {
-  labels: string[];
-  handlers: Array<{ url: string; file: string; model: string | null }>;
-} {
+function joinUrl(prefix: string, subpath: string): string {
+  const cleanP = prefix.replace(/\/$/, "");
+  const cleanS = subpath.startsWith("/") ? subpath : `/${subpath}`;
+  if (!cleanP) return cleanS;
+  if (cleanS === "/") return cleanP;
+  return `${cleanP}${cleanS}`.replace(/\/+/g, "/");
+}
+
+/**
+ * Extracts Express `app.use("/prefix", routerSymbol)` mounts and maps them back
+ * to the imported router file using AST import bindings.
+ */
+function extractRouterMounts(
+  contents: Record<string, string>,
+  allPaths: Set<string>,
+  importsByFile: Map<string, ParsedImport[]>,
+): RouterMount[] {
+  const mounts: RouterMount[] = [];
+
+  for (const [mountFile, text] of Object.entries(contents)) {
+    if (!JS_TS_FILE.test(mountFile) || isLikelyMinified(text) || text.length > 100_000) continue;
+    const fileImports = importsByFile.get(mountFile) ?? [];
+    const symbolToFile = new Map<string, string>();
+    for (const imp of fileImports) {
+      const target = resolveImport(mountFile, imp.specifier, allPaths);
+      if (!target) continue;
+      for (const sym of imp.namedSymbols) {
+        symbolToFile.set(sym, target);
+      }
+    }
+
+    for (const m of text.matchAll(/\b(?:app|router)\.use\(\s*["'](\/[^"']*)["']\s*,\s*([A-Za-z0-9_]+)/g)) {
+      const prefix = m[1]!;
+      const routerSymbol = m[2]!;
+      const mountLine = text.slice(0, m.index ?? 0).split("\n").length;
+      mounts.push({
+        prefix,
+        routerSymbol,
+        routerFile: symbolToFile.get(routerSymbol) ?? null,
+        mountFile,
+        mountLine,
+      });
+    }
+  }
+
+  return mounts;
+}
+
+function extractRoutesAndHandlers(
+  contents: Record<string, string>,
+  mounts: RouterMount[],
+): { labels: string[]; handlers: RouteHandler[] } {
   const labels = new Set<string>();
-  const handlers: Array<{ url: string; file: string; model: string | null }> = [];
+  const handlers: RouteHandler[] = [];
   const models = extractModels(contents);
+  const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const modelMatchers = models.map((mod) => ({
+    name: mod.name,
+    regex: new RegExp(`\\b${escapeRegex(mod.name)}(?:Model)?\\b`),
+  }));
 
   const findModelInText = (text: string): string | null => {
-    for (const mod of models) {
-      if (new RegExp(`\\b${mod.name}(?:Model)?\\b`).test(text)) {
-        return mod.name;
-      }
+    for (const matcher of modelMatchers) {
+      if (matcher.regex.test(text)) return matcher.name;
     }
     return null;
   };
 
+  const prefixesByFile = new Map<string, string[]>();
+  for (const m of mounts) {
+    if (!m.routerFile) continue;
+    const list = prefixesByFile.get(m.routerFile) ?? [];
+    if (!list.includes(m.prefix)) list.push(m.prefix);
+    prefixesByFile.set(m.routerFile, list);
+  }
+
   for (const [file, text] of Object.entries(contents)) {
+    if (text.length > 100_000 || isLikelyMinified(text)) continue;
     const model = findModelInText(text);
     const next = file.match(/(?:^|\/)app\/(.*?\/)?route\.(ts|js)$/);
     if (next) {
       const url = "/" + (next[1] ?? "").replace(/\/$/, "");
-      const methods = [
-        ...text.matchAll(/export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\b/g),
-      ].map((m) => m[1]!);
-      for (const m of methods) labels.add(`${m} ${url}`);
-      handlers.push({ url, file, model });
+      for (const m of text.matchAll(
+        /export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\b/g,
+      )) {
+        const line = text.slice(0, m.index ?? 0).split("\n").length;
+        labels.add(`${m[1]} ${url}`);
+        handlers.push({ method: m[1]!, path: url, fullUrl: url, file, line, model });
+      }
     }
+
+    const filePrefixes = prefixesByFile.get(file) ?? [""];
     for (const m of text.matchAll(
-      /\b(?:app|router|api)\.(get|post|put|patch|delete)\(\s*["'](\/[^"']*)["']/g,
+      /\b(?:app|router|api|[A-Za-z0-9_]+Router)\.(get|post|put|patch|delete)\(\s*["'](\/[^"']*)["']/g,
     )) {
       const method = m[1]!.toUpperCase();
-      const url = m[2]!;
-      labels.add(`${method} ${url}`);
-      handlers.push({ url, file, model });
+      const subpath = m[2]!;
+      const line = text.slice(0, m.index ?? 0).split("\n").length;
+      for (const prefix of filePrefixes) {
+        const fullUrl = joinUrl(prefix, subpath);
+        labels.add(`${method} ${fullUrl}`);
+        handlers.push({ method, path: subpath, fullUrl, file, line, model });
+      }
     }
   }
 
-  return { labels: [...labels].slice(0, 40), handlers };
+  return { labels: [...labels].slice(0, 80), handlers };
 }
 
-/**
- * Matches frontend requests — including direct fetch/axios, axios.create({ baseURL }),
- * and API helper functions (`request("/...")`, `api.get("/...")`) — to serving backend routes.
- */
+function urlMatchesHandler(calledUrl: string, handlerFullUrl: string): boolean {
+  if (calledUrl === handlerFullUrl) return true;
+  // Support Express dynamic params like /api/v1/repolens/jobs/:id
+  if (handlerFullUrl.includes(":")) {
+    const escaped = handlerFullUrl
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/:[A-Za-z0-9_]+/g, "[^/]+");
+    return new RegExp(`^${escaped}$`).test(calledUrl);
+  }
+  return handlerFullUrl !== "/" && calledUrl.startsWith("/api/") && calledUrl.endsWith(handlerFullUrl);
+}
+
 function extractFlowChains(
   contents: Record<string, string>,
-  handlers: Array<{ url: string; file: string; model: string | null }>,
+  handlers: RouteHandler[],
 ): RepoFlowChain[] {
   const chains: RepoFlowChain[] = [];
   const seen = new Set<string>();
 
   for (const [from, text] of Object.entries(contents)) {
     if (!CODE_FILE.test(from)) continue;
+    if (text.length > 100_000 || isLikelyMinified(text)) continue;
 
-    // Detect local axios.create({ baseURL: "/api/..." }) prefix
     const baseMatch = text.match(
       /axios\.create\(\s*\{[\s\S]{0,200}?baseURL\s*:\s*["'`](\/[^"'`$]+)["'`]/,
     );
@@ -532,6 +895,7 @@ function extractFlowChains(
 
     for (const m of text.matchAll(callRegex)) {
       const rawPath = m[1]!.replace(/\/$/, "");
+      const fromLine = text.slice(0, m.index ?? 0).split("\n").length;
       const candidateUrls = [rawPath];
       if (baseUrl && !rawPath.startsWith(baseUrl)) {
         candidateUrls.unshift(`${baseUrl}${rawPath}`);
@@ -539,18 +903,20 @@ function extractFlowChains(
 
       for (const url of candidateUrls) {
         const hit =
-          handlers.find((h) => h.url === url) ??
-          handlers.find(
-            (h) =>
-              h.url !== "/" &&
-              url.startsWith("/api/") &&
-              url.endsWith(h.url),
-          );
+          handlers.find((h) => h.fullUrl === url) ??
+          handlers.find((h) => urlMatchesHandler(url, h.fullUrl));
         if (hit && hit.file !== from) {
           const key = `${from}|${url}|${hit.file}`;
           if (!seen.has(key)) {
             seen.add(key);
-            chains.push({ from, url, to: hit.file, model: hit.model });
+            chains.push({
+              from,
+              fromLine,
+              url,
+              to: hit.file,
+              toLine: hit.line,
+              model: hit.model,
+            });
           }
           break;
         }
@@ -558,11 +924,11 @@ function extractFlowChains(
     }
   }
 
-  return chains.slice(0, 40);
+  return chains.slice(0, 60);
 }
 
 /**
- * Main deterministic repository analyzer.
+ * Main deterministic AST-backed repository analyzer.
  */
 export function analyzeRepo(
   files: RepoFile[],
@@ -573,6 +939,7 @@ export function analyzeRepo(
   const all = new Set(keptFiles.map((f) => f.path));
   const langs = new Map<string, number>();
   const nodes = new Map<string, number>();
+  const featureFiles = new Map<string, string[]>();
 
   for (const f of keptFiles) {
     const ext = f.path.split(".").pop()?.toLowerCase() ?? "";
@@ -581,42 +948,89 @@ export function analyzeRepo(
     langs.set(lang, (langs.get(lang) ?? 0) + 1);
     const mod = moduleOf(f.path);
     nodes.set(mod, (nodes.get(mod) ?? 0) + 1);
+
+    const feat = featureOf(f.path);
+    const list = featureFiles.get(feat) ?? [];
+    list.push(f.path);
+    featureFiles.set(feat, list);
   }
 
+  const importsByFile = new Map<string, ParsedImport[]>();
+  const inDegree = new Map<string, number>();
   const edges = new Map<string, number>();
+  const edgeProofs: EdgeProof[] = [];
+
   for (const [path, src] of Object.entries(contents)) {
     if (!CODE_FILE.test(path)) continue;
-    for (const spec of extractImports(path, src)) {
-      const to = resolveImport(path, spec, all);
-      if (!to || moduleOf(to) === moduleOf(path)) continue;
-      const key = `${moduleOf(path)}\n${moduleOf(to)}`;
+    const imps = extractImportsAst(path, src);
+    importsByFile.set(path, imps);
+
+    for (const imp of imps) {
+      const to = resolveImport(path, imp.specifier, all);
+      if (!to) continue;
+      inDegree.set(to, (inDegree.get(to) ?? 0) + 1);
+
+      const fromMod = moduleOf(path);
+      const toMod = moduleOf(to);
+      if (fromMod === toMod) continue;
+      const key = `${fromMod}\n${toMod}`;
       edges.set(key, (edges.get(key) ?? 0) + 1);
+      if (edgeProofs.length < 120) {
+        edgeProofs.push({
+          fromModule: fromMod,
+          toModule: toMod,
+          fromFile: path,
+          fromLine: imp.line,
+          toFile: to,
+          kind: "import",
+          label: "imports",
+        });
+      }
     }
   }
 
+  const mounts = extractRouterMounts(contents, all, importsByFile);
   const models = extractModels(contents);
-  const { labels: routes, handlers } = extractRoutesAndHandlers(contents);
+  const { labels: routes, handlers } = extractRoutesAndHandlers(contents, mounts);
   const flowChains = extractFlowChains(contents, handlers);
 
   for (const c of flowChains) {
-    if (moduleOf(c.from) === moduleOf(c.to)) continue;
-    const key = `${moduleOf(c.from)}\n${moduleOf(c.to)}`;
+    const fromMod = moduleOf(c.from);
+    const toMod = moduleOf(c.to);
+    if (fromMod === toMod) continue;
+    const key = `${fromMod}\n${toMod}`;
     edges.set(key, (edges.get(key) ?? 0) + 1);
+    if (edgeProofs.length < 160) {
+      edgeProofs.push({
+        fromModule: fromMod,
+        toModule: toMod,
+        fromFile: c.from,
+        fromLine: c.fromLine ?? 1,
+        toFile: c.to,
+        kind: "api",
+        label: `calls ${c.url}`,
+      });
+    }
   }
 
   const linked = new Set([...edges.keys()].flatMap((k) => k.split("\n")));
   const top = [...nodes]
     .sort((a, b) => Number(linked.has(b[0])) - Number(linked.has(a[0])) || b[1] - a[1])
-    .slice(0, 18);
+    .slice(0, 24);
   const shown = new Set(top.map((n) => n[0]));
-  const deps = extractDependencies(contents);
+  const { dependencies, stack } = extractDependenciesAndStack(contents);
   const approxTokens = Object.values(contents).reduce((s, t) => s + estimateTokens(t), 0);
+
+  const rankedKeys = rankFilesByImportance(contents, inDegree).slice(0, 40);
+  const features: FeatureSummaryItem[] = [...featureFiles.entries()]
+    .map(([id, filesList]) => ({ id, files: filesList.slice(0, 30), fileCount: filesList.length }))
+    .sort((a, b) => b.fileCount - a.fileCount);
 
   return {
     fileCount: keptFiles.length,
     languages: [...langs].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, files: n })),
-    dependencies: deps.slice(0, 80),
-    stack: [...new Set(deps.map((d) => KNOWN_STACK[d]).filter((x): x is string => Boolean(x)))],
+    dependencies: dependencies.slice(0, 100),
+    stack,
     routes,
     models,
     calls: flowChains.map(
@@ -632,9 +1046,11 @@ export function analyzeRepo(
         })
         .filter((e) => shown.has(e.from) && shown.has(e.to)),
     },
-    keyFiles: Object.keys(contents).slice(0, 30),
+    keyFiles: rankedKeys,
     approxTokens,
     skipReport,
+    features,
+    mounts,
+    edgeProofs,
   };
 }
-

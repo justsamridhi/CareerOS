@@ -1,5 +1,13 @@
 import mongoose, { Schema, type HydratedDocument, type Model, type Types } from "mongoose";
-import type { RepoFacts } from "./repolens.analyze.js";
+import { ANALYZER_VERSION, type RepoFacts } from "./repolens.analyze.js";
+import type { ArchitectureDiagramData } from "./repolens.architecture.js";
+import type { SlideV2 } from "./repolens.slides.js";
+import type {
+  FolderTreeItem,
+  HealthCheckItem,
+  StackCategoryGroup,
+  StartHereItem,
+} from "./repolens.overview.js";
 
 export interface IRepoSlide {
   title: string;
@@ -11,8 +19,31 @@ export interface IRepoModuleSummary {
   role: string;
 }
 
+export interface IRepoUserFeature {
+  id: string;
+  name: string;
+  summary: string;
+  howItWorks: string;
+  keyFiles: string[];
+  routes: string[];
+  models: string[];
+}
+
+export interface IRepoOverview {
+  whatItDoes: string;
+  whoItIsFor: string;
+  inferredNote: string | null;
+  pitch30s: string;
+  pitch2m: string;
+  startHere: StartHereItem[];
+  health: HealthCheckItem[];
+  stackGrouped: StackCategoryGroup[];
+  folderTree: FolderTreeItem[];
+  userFeatures?: IRepoUserFeature[];
+}
+
 /* -------------------------------------------------------------------------- */
-/* 1. RepoAnalysis (unique per userId + owner + repo + commitSha + language)  */
+/* 1. RepoAnalysis (unique per userId+owner+repo+commitSha+lang+version)      */
 /* -------------------------------------------------------------------------- */
 export interface IRepoAnalysis {
   userId: Types.ObjectId;
@@ -22,6 +53,7 @@ export interface IRepoAnalysis {
   fullName: string;
   commitSha: string;
   language: string;
+  analyzerVersion: string;
   truncated: boolean;
   filesRead: number;
   facts: RepoFacts;
@@ -31,6 +63,9 @@ export interface IRepoAnalysis {
   questions: string[];
   digestText: string;
   mermaidDiagram: string;
+  overview?: IRepoOverview;
+  architectureDiagram?: ArchitectureDiagramData;
+  slidesV2?: SlideV2[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,6 +79,13 @@ const repoAnalysisSchema = new Schema<IRepoAnalysis>(
     fullName: { type: String, required: true, trim: true, lowercase: true, maxlength: 210 },
     commitSha: { type: String, required: true, trim: true, maxlength: 64 },
     language: { type: String, required: true, trim: true, maxlength: 20, default: "en-IN" },
+    analyzerVersion: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 20,
+      default: ANALYZER_VERSION,
+    },
     truncated: { type: Boolean, default: false },
     filesRead: { type: Number, default: 0, min: 0 },
     facts: { type: Schema.Types.Mixed, required: true },
@@ -61,13 +103,16 @@ const repoAnalysisSchema = new Schema<IRepoAnalysis>(
     questions: { type: [String], default: [] },
     digestText: { type: String, default: "", maxlength: 400_000 },
     mermaidDiagram: { type: String, default: "", maxlength: 20_000 },
+    overview: { type: Schema.Types.Mixed, default: undefined },
+    architectureDiagram: { type: Schema.Types.Mixed, default: undefined },
+    slidesV2: { type: Schema.Types.Mixed, default: undefined },
   },
   { collection: "repolens_analyses", timestamps: true },
 );
 
-// Required unique index including owner and repo!
+// Required unique index including owner, repo, AND analyzerVersion so analyser updates never serve stale cache!
 repoAnalysisSchema.index(
-  { userId: 1, owner: 1, repo: 1, commitSha: 1, language: 1 },
+  { userId: 1, owner: 1, repo: 1, commitSha: 1, language: 1, analyzerVersion: 1 },
   { unique: true },
 );
 repoAnalysisSchema.index({ userId: 1, createdAt: -1 });
@@ -144,7 +189,7 @@ export interface IRepoJob {
   repo: string;
   repoUrl: string;
   language: string;
-  status: "queued" | "running" | "completed" | "failed";
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
   progressPercent: number;
   stageLabel: string;
   analysisId: Types.ObjectId | null;
@@ -162,7 +207,7 @@ const repoJobSchema = new Schema<IRepoJob>(
     language: { type: String, required: true, default: "en-IN" },
     status: {
       type: String,
-      enum: ["queued", "running", "completed", "failed"],
+      enum: ["queued", "running", "completed", "failed", "cancelled"],
       default: "queued",
     },
     progressPercent: { type: Number, default: 0, min: 0, max: 100 },

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeRepo,
   chunkFilesByFolder,
+  featureOf,
   filterAndRankFiles,
+  selectFeatureChunksWithBudget,
 } from "../src/modules/repolens/repolens.analyze.js";
 import { parseRepoUrl } from "../src/modules/repolens/repolens.github.js";
 import {
@@ -117,6 +119,64 @@ describe("RepoLens Step 1 — URL validation, ranking, chunking & static analysi
     expect(digest).toContain("# Repository Digest: owner/demo");
     expect(digest).toContain("Files included: 2");
     expect(digest).toContain("=== src/web/page.ts ===");
+  });
+
+  it("traces frontend API helper -> app.use prefix mount -> router -> Mongoose model with line numbers", () => {
+    const src: Record<string, string> = {
+      "backend/package.json":
+        '{"engines":{"node":">=20"},"dependencies":{"express":"5","mongoose":"9"},"devDependencies":{"typescript":"5","vite":"6","vitest":"3","@types/node":"24"}}',
+      "backend/src/services/sarvamClient.ts":
+        'export const ENDPOINT = "https://api.sarvam.ai/v2/chat/completions";',
+      "backend/src/app.ts":
+        'import { rehearseRouter } from "./modules/speakflow/rehearse/rehearse.routes.js";\napp.use("/api/v1/speakflow/rehearse", rehearseRouter);',
+      "backend/src/modules/speakflow/rehearse/rehearse.routes.ts":
+        'import { RehearseSessionModel } from "./rehearse.model.js";\nrehearseRouter.post("/brief", async () => RehearseSessionModel.find());',
+      "backend/src/modules/speakflow/rehearse/rehearse.model.ts":
+        'export const RehearseSessionModel = mongoose.model("RehearseSession", schema);',
+      "frontend/src/services/rehearseApi.ts":
+        'export function getBrief() {\n  return request("/api/v1/speakflow/rehearse/brief");\n}',
+    };
+
+    const files = Object.keys(src).map((path) => ({ path, size: src[path]!.length }));
+    const facts = analyzeRepo(files, src);
+
+    expect(facts.stack).toContain("TypeScript");
+    expect(facts.stack).toContain("Vite");
+    expect(facts.stack).toContain("Vitest");
+    expect(facts.stack).toContain("Node.js");
+    expect(facts.stack).toContain("Sarvam AI");
+
+    expect(facts.mounts?.some((m) => m.prefix === "/api/v1/speakflow/rehearse")).toBe(true);
+    expect(facts.routes).toContain("POST /api/v1/speakflow/rehearse/brief");
+    expect(
+      facts.flowChains.some(
+        (c) =>
+          c.from === "frontend/src/services/rehearseApi.ts" &&
+          c.url === "/api/v1/speakflow/rehearse/brief" &&
+          c.to === "backend/src/modules/speakflow/rehearse/rehearse.routes.ts" &&
+          c.model === "RehearseSession" &&
+          typeof c.fromLine === "number" &&
+          c.fromLine === 2,
+      ),
+    ).toBe(true);
+    expect(featureOf("backend/src/modules/speakflow/rehearse/rehearse.routes.ts")).toBe(
+      "speakflow/rehearse",
+    );
+  });
+
+  it("guarantees every feature gets at least one chunk under budget and reports omitted chunks", () => {
+    const chunks = [
+      { id: "auth#1", folder: "auth", feature: "auth", files: ["src/auth/index.ts"], approxTokens: 1000, content: "a" },
+      { id: "auth#2", folder: "auth", feature: "auth", files: ["src/auth/helper.ts"], approxTokens: 1000, content: "b" },
+      { id: "billing#1", folder: "billing", feature: "billing", files: ["src/billing/index.ts"], approxTokens: 1000, content: "c" },
+      { id: "reports#1", folder: "reports", feature: "reports", files: ["src/reports/index.ts"], approxTokens: 1000, content: "d" },
+    ];
+    const budgeted = selectFeatureChunksWithBudget(chunks, { maxChunks: 3, maxTokens: 5000 });
+    expect(budgeted.selected.map((c) => c.feature).sort()).toEqual(["auth", "billing", "reports"]);
+    expect(budgeted.omitted).toHaveLength(1);
+    expect(budgeted.omitted[0]?.id).toBe("auth#2");
+    expect(budgeted.omitted[0]?.reason).toBe("max_chunks");
+    expect(budgeted.estimatedAiCalls).toBe(4);
   });
 });
 

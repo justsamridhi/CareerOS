@@ -31,6 +31,16 @@ function isTransientStatus(status: number): boolean {
   return status === 502 || status === 503 || status === 504;
 }
 
+function computeBackoffMs(attempt: number): number {
+  const base = 250 * Math.pow(2, attempt);
+  const jitter = Math.floor(Math.random() * 150);
+  return Math.min(2000, base + jitter);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function executeSarvamFetch<T>(
   url: string,
   init: RequestInit,
@@ -67,6 +77,7 @@ async function executeSarvamFetch<T>(
         const rawErr = await response.text().catch(() => "");
         const snippet = rawErr.replace(/[\r\n]+/g, " ").slice(0, 300);
         if (attempt < maxRetries && isTransientStatus(response.status)) {
+          await sleep(computeBackoffMs(attempt));
           continue;
         }
         console.warn("[sarvam] HTTP error", { status: response.status, errorBody: snippet });
@@ -85,6 +96,7 @@ async function executeSarvamFetch<T>(
         return { ok: false, code: "TIMEOUT" };
       }
       if (attempt < maxRetries) {
+        await sleep(computeBackoffMs(attempt));
         continue;
       }
       return { ok: false, code: "NETWORK_ERROR" };
@@ -155,4 +167,113 @@ export async function postSarvamMultipart<T>(
     timeoutMs,
     0,
   );
+}
+
+interface Sarvam105bChatResponse {
+  choices?: Array<{
+    finish_reason?: string | null;
+    message?: {
+      content?: string | null;
+      reasoning_content?: string | null;
+    };
+  }>;
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    total_tokens?: number;
+  };
+}
+
+export interface CallSarvam105bParams {
+  label: string;
+  messages: Array<{ role: "system" | "user"; content: string }>;
+  maxTokens: number;
+  retryMaxTokens?: number;
+  jsonMode?: boolean;
+  responseFormat?: Record<string, unknown>;
+  temperature?: number;
+  timeoutMs?: number;
+}
+
+/**
+ * Shared sarvam-105b caller with safe diagnostics (never logs API keys or user text).
+ * Automatically sets reasoning_effort: "low" and retries once with a higher max_tokens
+ * budget when content is empty or truncated (finish_reason === "length").
+ * Never retries permanent HTTP 4xx errors or rate limits.
+ */
+export async function callSarvam105b(
+  params: CallSarvam105bParams,
+): Promise<{ ok: true; content: string } | { ok: false; code: string }> {
+  const retryBudget = params.retryMaxTokens ?? Math.min(8000, Math.round(params.maxTokens * 1.6));
+  const attempts = [params.maxTokens, retryBudget];
+
+  for (let i = 0; i < attempts.length; i++) {
+    const budget = attempts[i]!;
+    const payload: Record<string, unknown> = {
+      model: env.SARVAM_MODEL,
+      reasoning_effort: "low",
+      max_tokens: budget,
+      messages: params.messages,
+    };
+    if (params.responseFormat) {
+      payload.response_format = params.responseFormat;
+    } else if (params.jsonMode) {
+      payload.response_format = { type: "json_object" };
+    }
+    if (typeof params.temperature === "number") {
+      payload.temperature = params.temperature;
+    }
+
+    const res = await postSarvamJson<Sarvam105bChatResponse>(
+      SARVAM_CHAT_ENDPOINT,
+      payload,
+      params.timeoutMs ?? 30_000,
+      0,
+    );
+
+    if (!res.ok) {
+      console.warn(`[sarvam-105b:${params.label}] failed`, {
+        attempt: i + 1,
+        code: res.code,
+        status: res.status,
+      });
+      // Do not retry permanent 4xx errors, rate limits, or missing configuration.
+      if (
+        res.code === "AI_NOT_CONFIGURED" ||
+        res.code === "RATE_LIMITED" ||
+        (typeof res.status === "number" && res.status >= 400 && res.status < 500)
+      ) {
+        return { ok: false, code: res.code };
+      }
+      if (i === attempts.length - 1) return { ok: false, code: res.code };
+      await sleep(computeBackoffMs(i));
+      continue;
+    }
+
+    const choice = res.data.choices?.[0];
+    const content = choice?.message?.content?.trim() ?? "";
+    const finishReason = choice?.finish_reason ?? null;
+    const hasReasoningContent = Boolean(choice?.message?.reasoning_content?.trim());
+
+    console.info(`[sarvam-105b:${params.label}] attempt ${i + 1}`, {
+      finish_reason: finishReason,
+      usage: res.data.usage ?? null,
+      contentEmpty: !content,
+      hasReasoningContent,
+      maxTokens: budget,
+    });
+
+    if (content && finishReason !== "length") {
+      return { ok: true, content };
+    }
+
+    if (i < attempts.length - 1) {
+      console.warn(`[sarvam-105b:${params.label}] retrying with higher max_tokens`, {
+        reason: finishReason === "length" ? "truncated" : "empty_content",
+        nextMaxTokens: attempts[i + 1],
+      });
+    }
+  }
+
+  return { ok: false, code: "EMPTY_OR_TRUNCATED" };
 }

@@ -67,7 +67,7 @@ async function main() {
       "This repository provides a validated Express REST API backed by MongoDB.",
       "hi-IN",
     );
-    return translated && !translated.startsWith("This repository")
+    return translated.translated && !translated.text.startsWith("This repository")
       ? "PASS"
       : "FAIL (unchanged)";
   });
