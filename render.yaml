@@ -5,7 +5,7 @@ services:
   - type: web
     name: careeros-backend
     runtime: node
-    plan: starter
+    plan: free
     rootDir: backend
     # --include=dev guarantees TypeScript + @types/node + @types/express are installed
     # from package-lock.json even when NODE_ENV=production is set in Render.
