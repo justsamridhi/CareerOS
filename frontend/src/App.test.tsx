@@ -671,7 +671,8 @@ describe("CareerOS frontend pages", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByRole("button", { name: /Save Opening Argument/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^3-Turn Debate$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Start 3-turn debate/i })).toBeInTheDocument();
   });
 
   it("renders Help me choose in Career Explorer, keeps answers on failure, and shows matched/missing skills", async () => {
