@@ -13,7 +13,7 @@ import {
   RotateCcw,
   Swords,
 } from "lucide-react";
-import { AppShell } from "../components/AppShell";
+import { DashboardShell } from "../components/DashboardShell";
 import { CareerExplorerPanel } from "../components/workspace/CareerExplorerPanel";
 import { CAREER_ROLES, DEBATE_PROMPTS, SPEAKING_TOPICS } from "../data/roles";
 import { careersApi, type CareerRoleDto } from "../services/careersApi";
@@ -24,22 +24,35 @@ const TABS = [
   { id: "explorer", label: "Career Explorer", icon: Compass },
   { id: "simulator", label: "Job Simulator", icon: Code2 },
   { id: "speakflow", label: "SpeakFlow", icon: Mic },
-  { id: "debate", label: "Debate Arena", icon: Swords },
   { id: "repolens", label: "RepoLens", icon: GitBranch },
 ] as const;
 
 type WorkspaceTab = (typeof TABS)[number]["id"];
+type SpeakFlowMode = "speaking" | "debate";
+
+const TAB_HEADLINES: Record<WorkspaceTab, string> = {
+  explorer: "Explore roles that fit your strengths.",
+  simulator: "Try realistic tasks before you commit.",
+  speakflow: "Practise speaking and structured debate.",
+  repolens: "Understand your GitHub projects clearly.",
+};
 
 export function WorkspacePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { setSelectedStartingRole, addActivity } = useCareerStore();
 
-  const paramTab = searchParams.get("tab") as WorkspaceTab | null;
-  const initialTab: WorkspaceTab = TABS.some((t) => t.id === paramTab)
-    ? (paramTab as WorkspaceTab)
-    : "explorer";
+  const paramTab = searchParams.get("tab");
+  const isLegacyDebate = paramTab === "debate";
+  const initialTab: WorkspaceTab = isLegacyDebate
+    ? "speakflow"
+    : TABS.some((t) => t.id === paramTab)
+      ? (paramTab as WorkspaceTab)
+      : "explorer";
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
+  const [speakFlowMode, setSpeakFlowMode] = useState<SpeakFlowMode>(
+    isLegacyDebate ? "debate" : "speaking",
+  );
 
   // Simulator state (loaded strictly from server profile)
   const [simLoading, setSimLoading] = useState(false);
@@ -69,8 +82,13 @@ export function WorkspacePage() {
   const [repoNotice, setRepoNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    if (paramTab === "debate") {
+      setActiveTab("speakflow");
+      setSpeakFlowMode("debate");
+      return;
+    }
     if (paramTab && TABS.some((t) => t.id === paramTab)) {
-      setActiveTab(paramTab);
+      setActiveTab(paramTab as WorkspaceTab);
     }
   }, [paramTab]);
 
@@ -162,19 +180,19 @@ export function WorkspacePage() {
     }
     addActivity("Drafted simulator submission", matchedTaskRole.sampleTask.title);
     setSimulatorNotice(
-      "Draft captured locally. Automated rubric evaluation connects to the backend and Sarvam 105B in the next phase.",
+      "Draft saved for this session. Automated feedback isn't available yet.",
     );
   };
 
   const handleDebateSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!argumentText.trim()) {
-      setDebateNotice("Write your opening argument before requesting a rebuttal.");
+      setDebateNotice("Write your opening argument before saving it.");
       return;
     }
     addActivity("Drafted debate argument", `${stance.toUpperCase()} · ${activeDebate.category}`);
     setDebateNotice(
-      "Argument captured locally. Live AI counter-arguments connect to the backend in the next phase.",
+      "Argument saved for this session. Live counter-arguments aren't available yet.",
     );
   };
 
@@ -192,7 +210,7 @@ export function WorkspacePage() {
 
     addActivity("Queued RepoLens URL", trimmed);
     setRepoNotice(
-      "URL validated. Live file-tree inspection and evidence-backed architecture diagrams connect to the backend GitHub + Sarvam service next.",
+      "URL format looks valid. Full repository walkthroughs aren't available yet.",
     );
   };
 
@@ -203,16 +221,16 @@ export function WorkspacePage() {
   };
 
   return (
-    <AppShell activeSection="workspace">
+    <DashboardShell>
       <div className="border-b border-[#0B2545]/10 pb-6">
         <p className="text-xs font-semibold tracking-widest text-[#2E6F9E] uppercase">
           Career Workspace
         </p>
         <h1
-          className="mt-2 text-4xl font-medium tracking-tight text-[#0B2545]"
+          className="mt-2 text-3xl font-medium tracking-tight text-[#0B2545] sm:text-4xl"
           style={{ fontFamily: "var(--font-serif)" }}
         >
-          Practice, speak, debate, and understand your code.
+          {TAB_HEADLINES[activeTab]}
         </h1>
 
         {/* Internal workspace tabs */}
@@ -231,13 +249,13 @@ export function WorkspacePage() {
                 type="button"
                 aria-selected={active}
                 onClick={() => switchTab(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium ${
+                className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${
                   active
                     ? "bg-[#0B2545] text-[#FAF6F0] shadow-sm"
-                    : "border border-[#0B2545]/10 bg-white/70 text-[#5A6470] hover:border-[#2E6F9E]/35 hover:text-[#0B2545]"
+                    : "border border-[#0B2545]/10 bg-white/75 text-[#45515E] hover:border-[#2E6F9E]/35 hover:text-[#0B2545]"
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-4 w-4" aria-hidden="true" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -382,170 +400,214 @@ export function WorkspacePage() {
         )}
 
         {activeTab === "speakflow" && (
-          <div className="mx-auto max-w-3xl rounded-3xl border border-[#0B2545]/10 bg-white/85 p-6 shadow-sm sm:p-8">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold tracking-wider text-[#2E6F9E] uppercase">
-                  SpeakFlow Practice
-                </p>
-                <h2 className="mt-1 text-2xl font-semibold text-[#0B2545]">
-                  Timed Speaking Prompt
-                </h2>
-              </div>
-              <div className="flex items-center gap-2 rounded-full bg-[#F3EDE2] p-1">
-                {(["formal", "informal"] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => setTone(option)}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize ${
-                      tone === option ? "bg-white text-[#0B2545] shadow-sm" : "text-[#5A6470]"
-                    }`}
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <blockquote className="mt-6 rounded-2xl border border-[#0B2545]/8 bg-[#FAF6F0] p-5 text-lg font-medium text-[#0B2545]">
-              “{SPEAKING_TOPICS[topicIndex]}”
-            </blockquote>
-
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                {[60, 120, 180].map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => {
-                      setTimerRunning(false);
-                      setDurationSec(sec);
-                      setRemainingSec(sec);
-                    }}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
-                      durationSec === sec
-                        ? "bg-[#DCEBF5] text-[#0B2545]"
-                        : "border border-[#0B2545]/10 text-[#5A6470]"
-                    }`}
-                  >
-                    {sec / 60} min
-                  </button>
-                ))}
-              </div>
+          <div className="mx-auto max-w-3xl space-y-6">
+            <div
+              role="tablist"
+              aria-label="SpeakFlow modes"
+              className="inline-flex flex-wrap gap-1 rounded-full border border-[#0B2545]/10 bg-white/75 p-1"
+            >
               <button
                 type="button"
-                onClick={() => setTopicIndex((prev) => (prev + 1) % SPEAKING_TOPICS.length)}
-                className="text-xs font-semibold text-[#2E6F9E] hover:underline"
+                role="tab"
+                aria-selected={speakFlowMode === "speaking"}
+                onClick={() => setSpeakFlowMode("speaking")}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${
+                  speakFlowMode === "speaking"
+                    ? "bg-[#0B2545] text-[#FAF6F0]"
+                    : "text-[#45515E] hover:text-[#0B2545]"
+                }`}
               >
-                Next prompt
+                <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Speaking prompt</span>
               </button>
-            </div>
-
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#0B2545]/10 pt-6">
-              <span className="font-mono text-4xl font-semibold text-[#0B2545]">
-                {formatTimer(remainingSec)}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTimerRunning((prev) => !prev)}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#0B2545] px-5 py-2.5 text-sm font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E]"
-                >
-                  {timerRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                  <span>{timerRunning ? "Pause" : "Start Timer"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTimerRunning(false);
-                    setRemainingSec(durationSec);
-                  }}
-                  aria-label="Reset timer"
-                  className="rounded-full border border-[#0B2545]/15 p-2.5 text-[#0B2545] hover:bg-[#F3EDE2]"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            <p className="mt-5 flex items-start gap-2 rounded-xl border border-[#2E6F9E]/20 bg-[#DCEBF5]/40 p-3 text-xs text-[#0B2545]">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#2E6F9E]" />
-              <span>
-                Microphone capture, Saaras speech-to-text, and Bulbul voice playback connect via
-                the backend in the next phase.
-              </span>
-            </p>
-          </div>
-        )}
-
-        {activeTab === "debate" && (
-          <div className="mx-auto max-w-3xl space-y-6">
-            <div className="flex flex-wrap gap-2">
-              {DEBATE_PROMPTS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setDebateId(item.id);
-                    setDebateNotice(null);
-                  }}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold ${
-                    debateId === item.id
-                      ? "bg-[#0B2545] text-[#FAF6F0]"
-                      : "border border-[#0B2545]/12 bg-white text-[#5A6470]"
-                  }`}
-                >
-                  {item.category}
-                </button>
-              ))}
-            </div>
-
-            <form
-              onSubmit={handleDebateSubmit}
-              className="rounded-3xl border border-[#0B2545]/10 bg-white/85 p-6 shadow-sm sm:p-8"
-            >
-              <h2 className="text-xl font-semibold text-[#0B2545]">{activeDebate.topic}</h2>
-              <div className="mt-4 flex gap-2">
-                {(["for", "against"] as const).map((side) => (
-                  <button
-                    key={side}
-                    type="button"
-                    onClick={() => setStance(side)}
-                    className={`rounded-full px-4 py-1.5 text-xs font-semibold uppercase ${
-                      stance === side
-                        ? "bg-[#2E6F9E] text-white"
-                        : "border border-[#0B2545]/12 text-[#5A6470]"
-                    }`}
-                  >
-                    Argue {side}
-                  </button>
-                ))}
-              </div>
-
-              <textarea
-                rows={5}
-                value={argumentText}
-                onChange={(e) => setArgumentText(e.target.value)}
-                placeholder="State your claim, one piece of reasoning, and a concrete example..."
-                className="mt-4 w-full rounded-2xl border border-[#0B2545]/15 bg-[#FAF6F0]/60 p-4 text-sm focus:border-[#2E6F9E] focus:outline-none"
-              />
               <button
-                type="submit"
-                className="mt-4 rounded-full bg-[#0B2545] px-6 py-2.5 text-sm font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E]"
+                type="button"
+                role="tab"
+                aria-selected={speakFlowMode === "debate"}
+                onClick={() => setSpeakFlowMode("debate")}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${
+                  speakFlowMode === "debate"
+                    ? "bg-[#0B2545] text-[#FAF6F0]"
+                    : "text-[#45515E] hover:text-[#0B2545]"
+                }`}
               >
-                Save Opening Argument
+                <Swords className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Debate practice</span>
               </button>
+            </div>
 
-              {debateNotice && (
-                <p
-                  role="status"
-                  className="mt-4 rounded-xl border border-[#2E6F9E]/20 bg-[#DCEBF5]/45 p-3 text-xs text-[#0B2545]"
-                >
-                  {debateNotice}
+            {speakFlowMode === "speaking" && (
+              <div className="rounded-3xl border border-[#0B2545]/10 bg-white/85 p-6 shadow-sm sm:p-8">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold tracking-wider text-[#2E6F9E] uppercase">
+                      SpeakFlow Practice
+                    </p>
+                    <h2 className="mt-1 text-2xl font-semibold text-[#0B2545]">
+                      Timed Speaking Prompt
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-full bg-[#F3EDE2] p-1">
+                    {(["formal", "informal"] as const).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        onClick={() => setTone(option)}
+                        className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize ${
+                          tone === option ? "bg-white text-[#0B2545] shadow-sm" : "text-[#45515E]"
+                        }`}
+                      >
+                        {option}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <blockquote className="mt-6 rounded-2xl border border-[#0B2545]/8 bg-[#FAF6F0] p-5 text-lg font-medium text-[#0B2545]">
+                  “{SPEAKING_TOPICS[topicIndex]}”
+                </blockquote>
+
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-2">
+                    {[60, 120, 180].map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => {
+                          setTimerRunning(false);
+                          setDurationSec(sec);
+                          setRemainingSec(sec);
+                        }}
+                        className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                          durationSec === sec
+                            ? "bg-[#DCEBF5] text-[#0B2545]"
+                            : "border border-[#0B2545]/10 text-[#45515E]"
+                        }`}
+                      >
+                        {sec / 60} min
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTopicIndex((prev) => (prev + 1) % SPEAKING_TOPICS.length)}
+                    className="text-xs font-semibold text-[#2E6F9E] hover:underline"
+                  >
+                    Next prompt
+                  </button>
+                </div>
+
+                <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#0B2545]/10 pt-6">
+                  <span className="font-mono text-4xl font-semibold text-[#0B2545]">
+                    {formatTimer(remainingSec)}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTimerRunning((prev) => !prev)}
+                      className="inline-flex items-center gap-2 rounded-full bg-[#0B2545] px-5 py-2.5 text-sm font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E]"
+                    >
+                      {timerRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                      <span>{timerRunning ? "Pause" : "Start Timer"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTimerRunning(false);
+                        setRemainingSec(durationSec);
+                      }}
+                      aria-label="Reset timer"
+                      className="rounded-full border border-[#0B2545]/15 p-2.5 text-[#0B2545] hover:bg-[#F3EDE2]"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <p className="mt-5 flex items-start gap-2 rounded-xl border border-[#2E6F9E]/20 bg-[#DCEBF5]/40 p-3 text-xs text-[#0B2545]">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#2E6F9E]" aria-hidden="true" />
+                  <span>
+                    Voice recording and spoken feedback aren&apos;t available yet. Use the timer and
+                    prompt to practise on your own.
+                  </span>
                 </p>
-              )}
-            </form>
+              </div>
+            )}
+
+            {speakFlowMode === "debate" && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap gap-2">
+                  {DEBATE_PROMPTS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setDebateId(item.id);
+                        setDebateNotice(null);
+                      }}
+                      className={`rounded-full px-4 py-1.5 text-xs font-semibold ${
+                        debateId === item.id
+                          ? "bg-[#0B2545] text-[#FAF6F0]"
+                          : "border border-[#0B2545]/12 bg-white text-[#45515E]"
+                      }`}
+                    >
+                      {item.category}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={handleDebateSubmit}
+                  className="rounded-3xl border border-[#0B2545]/10 bg-white/85 p-6 shadow-sm sm:p-8"
+                >
+                  <p className="text-xs font-semibold tracking-wider text-[#2E6F9E] uppercase">
+                    Debate Practice
+                  </p>
+                  <h2 className="mt-1 text-xl font-semibold text-[#0B2545]">
+                    {activeDebate.topic}
+                  </h2>
+                  <div className="mt-4 flex gap-2">
+                    {(["for", "against"] as const).map((side) => (
+                      <button
+                        key={side}
+                        type="button"
+                        onClick={() => setStance(side)}
+                        className={`rounded-full px-4 py-1.5 text-xs font-semibold uppercase ${
+                          stance === side
+                            ? "bg-[#2E6F9E] text-white"
+                            : "border border-[#0B2545]/12 text-[#45515E]"
+                        }`}
+                      >
+                        Argue {side}
+                      </button>
+                    ))}
+                  </div>
+
+                  <textarea
+                    rows={5}
+                    value={argumentText}
+                    onChange={(e) => setArgumentText(e.target.value)}
+                    placeholder="State your claim, one piece of reasoning, and a concrete example..."
+                    className="mt-4 w-full rounded-2xl border border-[#0B2545]/15 bg-[#FAF6F0]/60 p-4 text-sm focus:border-[#2E6F9E] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="mt-4 rounded-full bg-[#0B2545] px-6 py-2.5 text-sm font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E]"
+                  >
+                    Save Opening Argument
+                  </button>
+
+                  {debateNotice && (
+                    <p
+                      role="status"
+                      className="mt-4 rounded-xl border border-[#2E6F9E]/20 bg-[#DCEBF5]/45 p-3 text-xs text-[#0B2545]"
+                    >
+                      {debateNotice}
+                    </p>
+                  )}
+                </form>
+              </div>
+            )}
           </div>
         )}
 
@@ -605,7 +667,7 @@ export function WorkspacePage() {
           </div>
         )}
       </div>
-    </AppShell>
+    </DashboardShell>
   );
 }
 

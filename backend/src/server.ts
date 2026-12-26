@@ -1,6 +1,7 @@
 import { createApp } from "./app.js";
 import { connectDatabase, disconnectDatabase } from "./config/db.js";
 import { env } from "./config/env.js";
+import { startJobRefreshScheduler, stopJobRefreshScheduler } from "./services/jobScheduler.js";
 
 async function start(): Promise<void> {
   try {
@@ -18,10 +19,12 @@ async function start(): Promise<void> {
   const app = createApp();
   const server = app.listen(env.PORT, () => {
     console.info(`CareerOS backend running on http://localhost:${env.PORT} (${env.NODE_ENV})`);
+    startJobRefreshScheduler();
   });
 
   const shutdown = async (signal: string) => {
     console.info(`Received ${signal}. Shutting down gracefully...`);
+    stopJobRefreshScheduler();
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);

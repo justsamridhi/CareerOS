@@ -9,7 +9,6 @@ import {
   Mic,
   RefreshCw,
   Sparkles,
-  Swords,
 } from "lucide-react";
 import { DashboardShell } from "../components/DashboardShell";
 import { dashboardApi, type DashboardSummary } from "../services/dashboardApi";
@@ -21,7 +20,7 @@ const WORKSPACE_TILES = [
     title: "Career Explorer",
     description: "Discover career fields and compare real job roles.",
     to: "/workspace?tab=explorer",
-    status: "Preview",
+    status: "Live",
     icon: Compass,
   },
   {
@@ -35,18 +34,10 @@ const WORKSPACE_TILES = [
   {
     id: "speakflow",
     title: "SpeakFlow",
-    description: "Practise interviews, communication and spontaneous speaking.",
+    description: "Practise interviews, spontaneous speaking and structured debates.",
     to: "/workspace?tab=speakflow",
     status: "Coming soon",
     icon: Mic,
-  },
-  {
-    id: "debate",
-    title: "Debate Arena",
-    description: "Practise reasoning and structured arguments with AI personas.",
-    to: "/workspace?tab=debate",
-    status: "Preview",
-    icon: Swords,
   },
   {
     id: "repolens",
@@ -70,11 +61,11 @@ function DashboardSkeleton() {
   return (
     <div aria-label="Loading dashboard" className="animate-pulse space-y-10">
       <div className="space-y-3 border-b border-[#0B2545]/8 pb-8">
-        <div className="h-10 w-80 rounded bg-[#0B2545]/10" />
-        <div className="h-4 w-56 rounded bg-[#0B2545]/8" />
+        <div className="h-10 w-64 max-w-full rounded bg-[#0B2545]/10" />
+        <div className="h-4 w-56 max-w-full rounded bg-[#0B2545]/8" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[1, 2, 3, 4, 5].map((k) => (
+      <div className="grid gap-4 sm:grid-cols-2">
+        {[1, 2, 3, 4].map((k) => (
           <div key={k} className="h-36 rounded-2xl bg-[#0B2545]/8" />
         ))}
       </div>
@@ -108,16 +99,16 @@ export function DashboardPage() {
   const displayName = summary?.user.fullName || user?.fullName || profile.fullName || "";
   const profileCompleted = summary?.user.profileCompleted ?? user?.profileCompleted ?? false;
   const chosenSlug = summary?.profile.selectedStartingRole || selectedStartingRole;
-  const hasActiveWork = Boolean(chosenSlug) || Boolean(summary?.activeWork);
+  const hasCareerChosen = Boolean(chosenSlug);
   const skillsCount = summary?.metrics.skillsListed ?? profile.skills.length;
-  const hasProgress = Boolean(chosenSlug) || skillsCount > 0;
+  const hasProgress = hasCareerChosen || skillsCount > 0;
 
   return (
     <DashboardShell>
       {loading ? (
         <DashboardSkeleton />
       ) : (
-        <div className="space-y-14">
+        <div className="space-y-12">
           {error && (
             <div
               role="alert"
@@ -127,7 +118,7 @@ export function DashboardPage() {
               <button
                 type="button"
                 onClick={() => void loadSummary()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:outline-none"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Retry
@@ -137,9 +128,9 @@ export function DashboardPage() {
 
           {/* A. Welcome section */}
           <section className="hero-enter relative flex flex-wrap items-end justify-between gap-6 border-b border-[#0B2545]/12 pb-10">
-            <div>
+            <div className="min-w-0">
               <h1
-                className="text-4xl leading-[1.05] font-medium tracking-[-0.02em] text-[#0B2545] sm:text-5xl lg:text-[3.85rem]"
+                className="break-words text-3xl leading-[1.08] font-medium tracking-[-0.02em] text-[#0B2545] sm:text-5xl lg:text-[3.85rem]"
                 style={{ fontFamily: "var(--font-serif)" }}
               >
                 {displayName ? `Welcome back, ${displayName}.` : "Welcome back."}
@@ -153,7 +144,7 @@ export function DashboardPage() {
                   Profile setup is incomplete.{" "}
                   <Link
                     to="/onboarding"
-                    className="font-semibold text-[#2E6F9E] underline-offset-4 hover:underline"
+                    className="font-semibold text-[#2E6F9E] underline-offset-4 hover:underline focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none"
                   >
                     Complete profile
                   </Link>
@@ -162,15 +153,15 @@ export function DashboardPage() {
             </div>
 
             <Link
-              to={hasActiveWork ? "/workspace?tab=simulator" : "/workspace"}
-              className="inline-flex h-12 items-center gap-2 rounded-full bg-[#0B2545] px-7 text-sm font-semibold text-[#FAF6F0] shadow-[0_12px_28px_-12px_rgba(11,37,69,0.45)] transition-all duration-250 hover:-translate-y-0.5 hover:bg-[#2E6F9E] hover:shadow-[0_16px_34px_-12px_rgba(46,111,158,0.5)] active:translate-y-0"
+              to={hasCareerChosen ? "/workspace?tab=simulator" : "/workspace?tab=explorer"}
+              className="inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-[#0B2545] px-7 text-sm font-semibold text-[#FAF6F0] shadow-[0_12px_28px_-12px_rgba(11,37,69,0.45)] transition-all duration-250 hover:-translate-y-0.5 hover:bg-[#2E6F9E] hover:shadow-[0_16px_34px_-12px_rgba(46,111,158,0.5)] focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:ring-offset-2 focus-visible:outline-none active:translate-y-0"
             >
-              <span>{hasActiveWork ? "Continue where you left off" : "Explore your workspace"}</span>
-              <ArrowRight className="h-4 w-4" />
+              <span>{hasCareerChosen ? "Open your simulation" : "Explore careers"}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </section>
 
-          {/* B. Career Workspace — balanced 3 + 2 grid filling both rows */}
+          {/* B. Career Workspace — balanced 2x2 grid */}
           <section aria-label="Career Workspace" className="hero-enter-delay-1">
             <div className="mb-7">
               <p className="text-xs font-semibold tracking-[0.16em] text-[#2E6F9E] uppercase">
@@ -181,22 +172,21 @@ export function DashboardPage() {
               </h2>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-6">
-              {WORKSPACE_TILES.map((tile, index) => {
+            <div className="grid gap-5 sm:grid-cols-2">
+              {WORKSPACE_TILES.map((tile) => {
                 const Icon = tile.icon;
-                const spanClass = index < 3 ? "lg:col-span-2" : "lg:col-span-3";
                 return (
                   <Link
                     key={tile.id}
                     to={tile.to}
-                    className={`careeros-glass-card group flex h-full flex-col justify-between rounded-2xl p-6 focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none ${spanClass}`}
+                    className="careeros-glass-card group flex h-full flex-col justify-between rounded-2xl p-6 focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-3">
                         <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#2E6F9E]/20 bg-white/75 text-[#2E6F9E] transition-all duration-200 group-hover:scale-105 group-hover:bg-[#0B2545] group-hover:text-[#FAF6F0]">
                           <Icon className="h-5 w-5" aria-hidden="true" />
                         </span>
-                        <span className="rounded-full border border-[#2E6F9E]/18 bg-white/65 px-2.5 py-0.5 text-xs font-medium text-[#0B2545]/80">
+                        <span className="rounded-full border border-[#2E6F9E]/18 bg-white/75 px-2.5 py-0.5 text-xs font-medium text-[#0B2545]/85">
                           {tile.status}
                         </span>
                       </div>
@@ -210,12 +200,16 @@ export function DashboardPage() {
 
                     <div className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B2545] transition-colors group-hover:text-[#2E6F9E]">
                       <span>Open</span>
-                      <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                      <ArrowRight
+                        className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                        aria-hidden="true"
+                      />
                     </div>
                   </Link>
                 );
               })}
             </div>
+
           </section>
 
           {/* C & D. Distinctive AI Companion + Career Vault */}
@@ -255,8 +249,7 @@ export function DashboardPage() {
               </div>
 
               <p className="mt-6 border-t border-[#2E6F9E]/18 pt-4 text-xs leading-relaxed text-[#3D4A57]">
-                Direct Sarvam AI chat will live here once backend integration is ready. You can
-                still use the optional copy-paste assistant in{" "}
+                You can still use the optional copy-paste assistant in{" "}
                 <Link to="/onboarding" className="font-semibold text-[#2E6F9E] hover:underline">
                   Profile setup
                 </Link>
@@ -299,22 +292,17 @@ export function DashboardPage() {
                       aria-hidden="true"
                       className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2E6F9E]/80"
                     />
-                    <span>Planned extraction with Sarvam Vision</span>
+                    <span>Key detail extraction from uploaded documents</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <span
                       aria-hidden="true"
                       className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2E6F9E]/80"
                     />
-                    <span>Planned translation with Mayura where supported</span>
+                    <span>Document translation across supported languages</span>
                   </li>
                 </ul>
               </div>
-
-              <p className="mt-6 border-t border-[#2E6F9E]/18 pt-4 text-xs leading-relaxed text-[#3D4A57]">
-                Private document storage is not yet operational — uploads will open once backend
-                storage is configured.
-              </p>
             </section>
           </div>
 
@@ -330,10 +318,10 @@ export function DashboardPage() {
               </h2>
               <Link
                 to="/workspace"
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#2E6F9E] hover:underline"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#2E6F9E] hover:underline focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#2E6F9E]/50 focus-visible:outline-none"
               >
                 <span>Open workspace</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
 

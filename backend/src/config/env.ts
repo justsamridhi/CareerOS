@@ -9,6 +9,9 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16).optional(),
   JWT_EXPIRES_IN: z.string().default("1d"),
   COOKIE_SECRET: z.string().min(16).optional(),
+  SARVAM_API_KEY: z.string().trim().min(1).optional(),
+  SARVAM_MODEL: z.string().trim().min(1).default("sarvam-105b"),
+  SARVAM_EMBEDDING_MODEL: z.string().trim().min(1).default("embeddinggemma-2"),
 });
 
 const parsed = envSchema.safeParse(process.env);

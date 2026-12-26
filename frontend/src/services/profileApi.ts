@@ -14,6 +14,7 @@ export interface UserProfile {
   workExperience: string;
   careerGoals: string;
   selectedStartingRole: string;
+  savedCareerSlugs?: string[];
   onboardingStatus: OnboardingStatus;
 }
 

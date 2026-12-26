@@ -14,10 +14,9 @@ interface LiquidGlassBackgroundProps {
 }
 
 /**
- * Interactive dotted-grid background drawn on a HiDPI canvas.
- * Features a smooth primary spotlight + slower trailing secondary glow
- * driven by a single requestAnimationFrame loop (zero React re-renders).
- * Static subtle fallback on touch-only devices and prefers-reduced-motion.
+ * Interactive dotted-grid + soft beach-blue/sandy-ivory ambient glow drawn on a HiDPI canvas.
+ * Pauses the requestAnimationFrame loop when idle or when the tab is hidden.
+ * Static fallback on touch-only devices and prefers-reduced-motion.
  */
 export function LiquidGlassBackground({
   variant = "light",
@@ -61,23 +60,6 @@ export function LiquidGlassBackground({
     let currentAlpha = 0;
     let rafId = 0;
 
-    const resize = () => {
-      width = scoped ? wrapper.clientWidth : window.innerWidth;
-      height = scoped ? wrapper.clientHeight : window.innerHeight;
-      if (width === 0 || height === 0) return;
-
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      if (staticOnly) {
-        draw(width * 0.5, height * 0.34, width * 0.5, height * 0.34, 0);
-      }
-    };
-
     const draw = (
       px: number,
       py: number,
@@ -94,8 +76,8 @@ export function LiquidGlassBackground({
           secondary.addColorStop(0.55, `rgba(46, 111, 158, ${0.08 * strength})`);
           secondary.addColorStop(1, "rgba(11, 37, 69, 0)");
         } else {
-          secondary.addColorStop(0, `rgba(139, 186, 217, ${0.14 * strength})`);
-          secondary.addColorStop(0.55, `rgba(220, 235, 245, ${0.07 * strength})`);
+          secondary.addColorStop(0, `rgba(139, 186, 217, ${0.18 * strength})`);
+          secondary.addColorStop(0.55, `rgba(220, 235, 245, ${0.12 * strength})`);
           secondary.addColorStop(1, "rgba(250, 246, 240, 0)");
         }
         ctx.fillStyle = secondary;
@@ -107,7 +89,7 @@ export function LiquidGlassBackground({
           primary.addColorStop(0.45, `rgba(46, 111, 158, ${0.14 * strength})`);
           primary.addColorStop(1, "rgba(11, 37, 69, 0)");
         } else {
-          primary.addColorStop(0, `rgba(46, 111, 158, ${0.16 * strength})`);
+          primary.addColorStop(0, `rgba(46, 111, 158, ${0.15 * strength})`);
           primary.addColorStop(0.45, `rgba(139, 186, 217, ${0.12 * strength})`);
           primary.addColorStop(1, "rgba(250, 246, 240, 0)");
         }
@@ -120,7 +102,7 @@ export function LiquidGlassBackground({
       const radiusSq = SPOTLIGHT_RADIUS * SPOTLIGHT_RADIUS;
 
       ctx.beginPath();
-      ctx.fillStyle = isDark ? "rgba(220, 235, 245, 0.16)" : "rgba(11, 37, 69, 0.14)";
+      ctx.fillStyle = isDark ? "rgba(220, 235, 245, 0.16)" : "rgba(11, 37, 69, 0.13)";
 
       const litDots: Array<{ x: number; y: number; intensity: number }> = [];
 
@@ -164,6 +146,57 @@ export function LiquidGlassBackground({
       }
     };
 
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const tick = () => {
+      rafId = 0;
+      if (document.hidden) return;
+
+      primaryX += (targetX - primaryX) * 0.14;
+      primaryY += (targetY - primaryY) * 0.14;
+      trailX += (targetX - trailX) * 0.055;
+      trailY += (targetY - trailY) * 0.055;
+      currentAlpha += (targetAlpha - currentAlpha) * 0.09;
+
+      draw(primaryX, primaryY, trailX, trailY, currentAlpha);
+
+      const settled =
+        Math.abs(targetX - primaryX) < 0.2 &&
+        Math.abs(targetY - primaryY) < 0.2 &&
+        Math.abs(targetX - trailX) < 0.25 &&
+        Math.abs(targetY - trailY) < 0.25 &&
+        Math.abs(targetAlpha - currentAlpha) < 0.008;
+
+      if (!settled) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const startLoop = () => {
+      if (staticOnly || document.hidden || rafId) return;
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const resize = () => {
+      width = scoped ? wrapper.clientWidth : window.innerWidth;
+      height = scoped ? wrapper.clientHeight : window.innerHeight;
+      if (width === 0 || height === 0) return;
+
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      draw(primaryX, primaryY, trailX, trailY, staticOnly ? 0 : currentAlpha);
+    };
+
     const handlePointer = (event: MouseEvent | PointerEvent) => {
       if (scoped) {
         const rect = wrapper.getBoundingClientRect();
@@ -174,6 +207,7 @@ export function LiquidGlassBackground({
           event.clientY <= rect.bottom;
         if (!inside) {
           targetAlpha = 0;
+          startLoop();
           return;
         }
         targetX = event.clientX - rect.left;
@@ -183,21 +217,20 @@ export function LiquidGlassBackground({
         targetY = event.clientY;
       }
       targetAlpha = 1;
+      startLoop();
     };
 
     const handleLeave = () => {
       targetAlpha = 0;
+      startLoop();
     };
 
-    const tick = () => {
-      primaryX += (targetX - primaryX) * 0.14;
-      primaryY += (targetY - primaryY) * 0.14;
-      trailX += (targetX - trailX) * 0.055;
-      trailY += (targetY - trailY) * 0.055;
-      currentAlpha += (targetAlpha - currentAlpha) * 0.09;
-
-      draw(primaryX, primaryY, trailX, trailY, currentAlpha);
-      rafId = window.requestAnimationFrame(tick);
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else if (!staticOnly && targetAlpha > 0) {
+        startLoop();
+      }
     };
 
     resize();
@@ -207,15 +240,16 @@ export function LiquidGlassBackground({
       window.addEventListener("pointermove", handlePointer, { passive: true });
       window.addEventListener("mousemove", handlePointer, { passive: true });
       document.addEventListener("mouseleave", handleLeave);
-      rafId = window.requestAnimationFrame(tick);
+      document.addEventListener("visibilitychange", handleVisibility);
     }
 
     return () => {
+      stopLoop();
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", handlePointer);
       window.removeEventListener("mousemove", handlePointer);
       document.removeEventListener("mouseleave", handleLeave);
-      if (rafId) window.cancelAnimationFrame(rafId);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [scoped, variant]);
 
@@ -233,7 +267,7 @@ export function LiquidGlassBackground({
           className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(ellipse 75% 48% at 50% 0%, rgba(139,186,217,0.22), rgba(220,235,245,0.1) 48%, rgba(250,246,240,0) 80%)",
+              "radial-gradient(ellipse 80% 52% at 50% 0%, rgba(139,186,217,0.28), rgba(220,235,245,0.16) 46%, rgba(250,246,240,0) 82%), radial-gradient(ellipse 65% 45% at 88% 92%, rgba(46,111,158,0.12), rgba(220,235,245,0.14) 50%, rgba(250,246,240,0) 78%)",
           }}
         />
       )}

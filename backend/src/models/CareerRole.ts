@@ -1,6 +1,7 @@
 import mongoose, { Schema, type HydratedDocument, type Model } from "mongoose";
 
 export type CareerExperienceLevel = "entry" | "mid" | "senior" | "all";
+export type CareerWorkMode = "remote" | "hybrid" | "onsite" | "flexible";
 
 export interface ICareerRole {
   slug: string;
@@ -9,12 +10,19 @@ export interface ICareerRole {
   description: string;
   responsibilities: string[];
   requiredSkills: string[];
+  mustHaveSkills?: string[];
+  niceToHaveSkills?: string[];
   competencies: string[];
   experienceLevel: CareerExperienceLevel;
+  minYearsExperience?: number | null;
   workEnvironment: string;
+  workMode?: CareerWorkMode;
   typicalRoles: string[];
   dayInLife: string;
   isActive: boolean;
+  embedding?: number[];
+  embeddingModel?: string;
+  embeddingContentHash?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -27,9 +35,13 @@ export interface CareerRoleDto {
   description: string;
   responsibilities: string[];
   requiredSkills: string[];
+  mustHaveSkills: string[];
+  niceToHaveSkills: string[];
   competencies: string[];
   experienceLevel: CareerExperienceLevel;
+  minYearsExperience: number | null;
   workEnvironment: string;
+  workMode?: CareerWorkMode;
   typicalRoles: string[];
   dayInLife: string;
 }
@@ -72,6 +84,14 @@ const careerRoleSchema = new Schema<ICareerRole>(
       type: [String],
       default: [],
     },
+    mustHaveSkills: {
+      type: [String],
+      default: [],
+    },
+    niceToHaveSkills: {
+      type: [String],
+      default: [],
+    },
     competencies: {
       type: [String],
       default: [],
@@ -82,11 +102,21 @@ const careerRoleSchema = new Schema<ICareerRole>(
       default: "entry",
       required: true,
     },
+    minYearsExperience: {
+      type: Number,
+      default: null,
+      min: 0,
+      max: 40,
+    },
     workEnvironment: {
       type: String,
       required: true,
       trim: true,
       maxlength: 200,
+    },
+    workMode: {
+      type: String,
+      enum: ["remote", "hybrid", "onsite", "flexible"],
     },
     typicalRoles: {
       type: [String],
@@ -102,6 +132,19 @@ const careerRoleSchema = new Schema<ICareerRole>(
       type: Boolean,
       default: true,
       required: true,
+    },
+    embedding: {
+      type: [Number],
+      default: undefined,
+      select: false,
+    },
+    embeddingModel: {
+      type: String,
+      default: undefined,
+    },
+    embeddingContentHash: {
+      type: String,
+      default: undefined,
     },
   },
   {
@@ -120,9 +163,13 @@ export function toCareerRoleDto(doc: CareerRoleDoc): CareerRoleDto {
     description: doc.description,
     responsibilities: doc.responsibilities,
     requiredSkills: doc.requiredSkills,
+    mustHaveSkills: doc.mustHaveSkills ?? [],
+    niceToHaveSkills: doc.niceToHaveSkills ?? [],
     competencies: doc.competencies,
     experienceLevel: doc.experienceLevel,
+    minYearsExperience: doc.minYearsExperience ?? null,
     workEnvironment: doc.workEnvironment,
+    workMode: doc.workMode,
     typicalRoles: doc.typicalRoles,
     dayInLife: doc.dayInLife,
   };

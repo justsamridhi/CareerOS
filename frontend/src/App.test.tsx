@@ -348,7 +348,7 @@ describe("CareerOS frontend pages", () => {
       expect(good.ignoredKeys).toEqual(["extraField"]);
     }
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    const profileFetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           success: true,
@@ -381,8 +381,12 @@ describe("CareerOS frontend pages", () => {
       </MemoryRouter>,
     );
 
+    await waitFor(() => {
+      expect(profileFetchSpy).toHaveBeenCalledTimes(1);
+    });
+
     expect(
-      screen.getByRole("heading", { name: /Let's make CareerOS yours\./i }),
+      await screen.findByRole("heading", { name: /Let's make CareerOS yours\./i }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Do this later" })).toBeInTheDocument();
 
@@ -433,7 +437,7 @@ describe("CareerOS frontend pages", () => {
     expect(screen.getByRole("button", { name: /Create my CareerOS profile/i })).toBeInTheDocument();
   });
 
-  it("renders simplified Dashboard with horizontal nav, 5 workspace tiles, AI Companion, Career Vault, and empty progress", async () => {
+  it("renders simplified Dashboard with horizontal nav, 4 workspace tiles, AI Companion, Career Vault, and empty progress", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -476,7 +480,7 @@ describe("CareerOS frontend pages", () => {
       ),
     );
 
-    render(
+    const { unmount } = render(
       <MemoryRouter initialEntries={["/dashboard"]}>
         <DashboardPage />
       </MemoryRouter>,
@@ -486,32 +490,124 @@ describe("CareerOS frontend pages", () => {
       expect(screen.getByRole("heading", { name: /Welcome back, Neha Singh\./i })).toBeInTheDocument();
     });
 
-    const nav = screen.getByRole("navigation", { name: "Dashboard navigation" });
-    expect(within(nav).getByRole("link", { name: "Career Vault" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Explore your workspace/i })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(within(nav).getByRole("link", { name: "Career Vault" })).toHaveAttribute(
+      "href",
+      "/dashboard#vault",
+    );
+    expect(within(nav).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Career Workspace" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "My Progress" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Profile" })).toBeInTheDocument();
+
+    expect(screen.getByRole("link", { name: /Explore careers/i })).toHaveAttribute(
+      "href",
+      "/workspace?tab=explorer",
+    );
     for (const tile of [
       "Career Explorer",
       "Job Simulator",
       "SpeakFlow",
-      "Debate Arena",
       "RepoLens",
     ]) {
       expect(screen.getByRole("heading", { name: tile })).toBeInTheDocument();
     }
+    expect(screen.queryByRole("heading", { name: "Debate Arena" })).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: /Meet your CareerOS AI Companion/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Career Vault" })).toBeInTheDocument();
+    expect(screen.getByText("Career exploration and recommendations")).toBeInTheDocument();
+    expect(screen.getByText("Resumes, certificates and project documents")).toBeInTheDocument();
+    expect(screen.getAllByText("Coming soon")).toHaveLength(3);
+    expect(screen.getByText("Live")).toBeInTheDocument();
+    expect(screen.queryByText(/Sarvam/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mayura/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/backend storage/i)).not.toBeInTheDocument();
     expect(
       screen.getByText(/Your career journey starts here\. Complete your first experience/i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Application Tracker/i)).not.toBeInTheDocument();
     expect(screen.getByText("Complete profile")).toBeInTheDocument();
-  });
+    unmount();
 
-  it("renders all five Career Workspace tabs and loads live Career Explorer data", async () => {
+    // When a career is already chosen, primary button reads "Open your simulation"
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            user: {
+              id: "u1",
+              fullName: "Neha Singh",
+              role: "student",
+              profileCompleted: true,
+            },
+            profile: {
+              careerInterests: [],
+              customInterest: "",
+              rolesAndCourses: [],
+              primaryGoal: "",
+              experienceLevel: "",
+              skillsCount: 0,
+              onboardingStatus: "completed",
+              selectedStartingRole: "registered-nurse",
+            },
+            metrics: {
+              enrolledCareerPaths: 0,
+              completedSimulations: 0,
+              skillsListed: 0,
+              communicationSessions: 0,
+            },
+            activeWork: null,
+            recentActivity: [],
+            applications: {
+              status: "not_implemented",
+              activeCount: 0,
+              upcomingDeadlines: 0,
+              items: [],
+            },
+            recommendedActions: [],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <DashboardPage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("link", { name: /Open your simulation/i }),
+    ).toHaveAttribute("href", "/workspace?tab=simulator");
+  });
+
+  it("renders four Career Workspace tabs, uses top nav, keeps ?tab=debate working, and loads Career Explorer", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/jobs")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              jobs: [],
+              facets: { companies: [], locations: [] },
+              pagination: { page: 1, limit: 6, total: 0, totalPages: 1 },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/v1/careers/skill-suggestions")) {
+        return new Response(
+          JSON.stringify({ success: true, data: { skills: ["Triage"] } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
         JSON.stringify({
           success: true,
           data: {
@@ -536,8 +632,258 @@ describe("CareerOS frontend pages", () => {
           },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
+      );
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/workspace"]}>
+        <WorkspacePage />
+      </MemoryRouter>,
     );
+
+    expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
+    for (const label of [
+      "Career Explorer",
+      "Job Simulator",
+      "SpeakFlow",
+      "RepoLens",
+    ]) {
+      expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("tab", { name: "Debate Arena" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Explore catalogue" }));
+    expect(await screen.findByRole("heading", { name: "Registered Nurse" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Healthcare" })).toBeInTheDocument();
+    unmount();
+
+    // Legacy ?tab=debate link opens SpeakFlow directly on Debate practice
+    render(
+      <MemoryRouter initialEntries={["/workspace?tab=debate"]}>
+        <WorkspacePage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("tab", { name: "SpeakFlow" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: "Debate practice" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /Save Opening Argument/i })).toBeInTheDocument();
+  });
+
+  it("renders Help me choose in Career Explorer, keeps answers on failure, and shows matched/missing skills", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/careers/guide/latest")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              latest: null,
+              missingQuestions: ["interests", "skills"],
+              profileSkills: [],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/v1/careers/guide/recommend")) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: {
+              code: "AI_TIMEOUT",
+              message: "The career guide took too long to respond.",
+            },
+          }),
+          { status: 504, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            careers: [],
+            industries: [],
+            pagination: { page: 1, limit: 6, total: 0, totalPages: 1 },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/workspace?tab=explorer"]}>
+        <WorkspacePage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: /Explore roles that fit your strengths\./i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /Discover where your skills can take you\./i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Saved \(0\)/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Help me choose" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start guide" }));
+    const interestsInput = await screen.findByLabelText(/Which fields or topics interest you most\?/i);
+    const skillsInput = screen.getByLabelText(/Which skills do you already have/i);
+
+    fireEvent.change(interestsInput, { target: { value: "Software and APIs" } });
+    fireEvent.change(skillsInput, { target: { value: "TypeScript, REST APIs" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find matching roles" }));
+
+    expect(
+      await screen.findByText(/The career guide took too long to respond\./i),
+    ).toBeInTheDocument();
+    // Answers remain intact after failure
+    expect(interestsInput).toHaveValue("Software and APIs");
+    expect(skillsInput).toHaveValue("TypeScript, REST APIs");
+    unmount();
+
+    // Render saved recommendation with You list / To build counts and tab headline check
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/careers/guide/latest")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              latest: {
+                id: "rec-1",
+                status: "matched",
+                summary: "One strong match found.",
+                answers: { interests: "APIs", skills: "TypeScript" },
+                createdAt: new Date().toISOString(),
+                recommendations: [
+                  {
+                    slug: "software-engineer",
+                    title: "Software Engineer",
+                    industry: "Technology",
+                    fitType: "next_step",
+                    whyItFits: "Builds directly on your TypeScript foundation.",
+                    youListSkills: ["TypeScript", "REST APIs"],
+                    toBuildSkills: ["Data Structures", "Git", "Testing"],
+                    matchedCount: 2,
+                    totalSkills: 5,
+                    isAvailable: true,
+                  },
+                ],
+              },
+              missingQuestions: [],
+              profileSkills: ["TypeScript", "REST APIs"],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            careers: [],
+            industries: [],
+            pagination: { page: 1, limit: 6, total: 0, totalPages: 1 },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/workspace?tab=explorer"]}>
+        <WorkspacePage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Help me choose" }));
+    expect(await screen.findByText("2 of 5 skills")).toBeInTheDocument();
+    expect(screen.getByText("You list")).toBeInTheDocument();
+    expect(screen.getByText("To build")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Open in Simulator/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "RepoLens" }));
+    expect(
+      screen.getByRole("heading", { name: /Understand your GitHub projects clearly\./i }),
+    ).toBeInTheDocument();
+  });
+
+  it("preserves all 11 footer links and lets guests run Role Match and see sign-in prompt on Save", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/v1/jobs")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              jobs: [],
+              facets: { companies: [], locations: [] },
+              pagination: { page: 1, limit: 6, total: 0, totalPages: 1 },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/v1/careers/skill-suggestions")) {
+        return new Response(
+          JSON.stringify({ success: true, data: { skills: ["React", "TypeScript"] } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/v1/careers/role-match")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              ephemeralSessionId: "eph-1",
+              candidateProfile: {
+                skills: ["React", "TypeScript"],
+                experienceLevel: "entry",
+                yearsExperience: 0,
+              },
+              results: [
+                {
+                  slug: "software-engineer",
+                  title: "Software Engineer",
+                  industry: "Technology",
+                  description: "Build web apps.",
+                  experienceLevel: "entry",
+                  workEnvironment: "Hybrid",
+                  dayInLife: "Code and review.",
+                  fitTier: "Strong Fit",
+                  oneLineReason: "Strong Fit: 2 of 2 core skills match your profile.",
+                  skillsYouBring: ["React", "TypeScript"],
+                  transferableSkills: [],
+                  importantGaps: [],
+                  skillsToGrowInto: ["Testing"],
+                  experienceNote: "Matches entry-level expectations.",
+                  semanticMode: "deterministic_fallback",
+                },
+              ],
+              hasStrongMatches: true,
+              embeddingUsed: false,
+              notice: null,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            careers: [],
+            industries: [],
+            pagination: { page: 1, limit: 6, total: 0, totalPages: 1 },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
 
     render(
       <MemoryRouter initialEntries={["/workspace"]}>
@@ -545,18 +891,34 @@ describe("CareerOS frontend pages", () => {
       </MemoryRouter>,
     );
 
+    const footerNav = screen.getByRole("navigation", { name: "Footer links" });
     for (const label of [
+      "Connect with Us",
+      "About Us",
       "Career Explorer",
-      "Job Simulator",
-      "SpeakFlow",
-      "Debate Arena",
-      "RepoLens",
+      "Home",
+      "Credits",
+      "Help Center",
+      "Summons Notices",
+      "Report Issues",
+      "Privacy Policy",
+      "Terms and Conditions",
+      "Trust & Safety",
     ]) {
-      expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
+      expect(within(footerNav).getByRole("link", { name: label })).toBeInTheDocument();
     }
 
-    expect(await screen.findByRole("heading", { name: "Registered Nurse" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Healthcare" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Find My Career Match" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+ React" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Find Matching Careers" }));
+
+    expect(await screen.findByText("Strong Fit")).toBeInTheDocument();
+    expect(screen.getByText("Skills You Bring")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save Career" }));
+    expect(
+      await screen.findByText(/Sign in to save careers and revisit your recommendations/i),
+    ).toBeInTheDocument();
   });
 
   it("handles Job Simulator empty, legacy non-slug, and no-tasks states without showing another role's task", async () => {

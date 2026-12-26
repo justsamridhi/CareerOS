@@ -4,7 +4,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { env } from "../src/config/env.js";
 import { createApp } from "../src/app.js";
 import { UserModel, type UserDoc } from "../src/models/User.js";
-import { AUTH_COOKIE_NAME, verifyPassword } from "../src/utils/auth.js";
+import {
+  AUTH_COOKIE_NAME,
+  signSessionToken,
+  verifyPassword,
+  verifySessionToken,
+} from "../src/utils/auth.js";
 
 interface StoredUser {
   _id: mongoose.Types.ObjectId;
@@ -75,6 +80,28 @@ describe("Backend Authentication API", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("signs and verifies session tokens using an object payload with expiresIn", () => {
+    const token = signSessionToken({
+      sub: "507f1f77bcf86cd799439011",
+      role: "student",
+      tv: 2,
+    });
+    const decoded = verifySessionToken(token);
+    expect(decoded).toEqual({
+      sub: "507f1f77bcf86cd799439011",
+      role: "student",
+      tv: 2,
+    });
+    const parts = token.split(".");
+    const payload = JSON.parse(Buffer.from(parts[1]!, "base64url").toString("utf8")) as {
+      exp?: number;
+      iat?: number;
+    };
+    expect(typeof payload.exp).toBe("number");
+    expect(typeof payload.iat).toBe("number");
+    expect(payload.exp!).toBeGreaterThan(payload.iat!);
   });
 
   it("registers a new user, hashes password with bcrypt, sets httpOnly cookie, and hides passwordHash", async () => {

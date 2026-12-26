@@ -5,10 +5,12 @@ import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import { env, isProduction } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import { applicationsRouter } from "./routes/applications.js";
 import { authRouter } from "./routes/auth.js";
 import { careersRouter } from "./routes/careers.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { healthRouter } from "./routes/health.js";
+import { jobsRouter } from "./routes/jobs.js";
 import { profileRouter } from "./routes/profile.js";
 
 export function createApp() {
@@ -55,6 +57,8 @@ export function createApp() {
   app.use("/api/v1/profile", profileRouter);
   app.use("/api/v1/dashboard", dashboardRouter);
   app.use("/api/v1/careers", careersRouter);
+  app.use("/api/v1/jobs", jobsRouter);
+  app.use("/api/v1/applications", applicationsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

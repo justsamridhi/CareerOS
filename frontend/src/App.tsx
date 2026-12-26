@@ -70,14 +70,7 @@ export function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/workspace"
-            element={
-              <ProtectedRoute>
-                <WorkspacePage />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/workspace" element={<WorkspacePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
