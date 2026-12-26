@@ -25,9 +25,9 @@ export function createApp() {
   const app = express();
 
   // Required for secure cookies & accurate client IP rate limiting behind proxies.
-  // Set trust proxy to 1 on Render directly, or configure TRUST_PROXY_HOPS=2 behind Vercel rewrite + Render.
+  // Use TRUST_PROXY_HOPS=1 directly on Render, or TRUST_PROXY_HOPS=2 behind Vercel rewrite -> Render.
   if (isProduction) {
-    app.set("trust proxy", 1);
+    app.set("trust proxy", env.TRUST_PROXY_HOPS);
   }
 
   app.use(helmet());
@@ -55,6 +55,14 @@ export function createApp() {
       },
     }),
   );
+
+  // Endpoint-scoped JSON parsers for audio uploads MUST run BEFORE the global 1MB parser.
+  // Once parsed, Express skips subsequent body-parser invocations on the same request.
+  const repolensAudioParser = express.json({ limit: "4mb" });
+  const speakflowTranscribeParser = express.json({ limit: "12mb" });
+  app.post("/api/v1/repolens/analyses/:id/answer", repolensAudioParser);
+  app.post("/api/v1/repolens/analyses/:id/pitch-feedback", repolensAudioParser);
+  app.post("/api/v1/speakflow/sessions/:id/transcribe", speakflowTranscribeParser);
 
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));

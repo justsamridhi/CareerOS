@@ -1,6 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
-import { isProduction } from "../config/env.js";
 
 export class AppError extends Error {
   public readonly statusCode: number;
@@ -92,10 +91,28 @@ export function errorHandler(
     return;
   }
 
-  if (!isProduction) {
-    const label = err instanceof Error ? err.name : "UnknownError";
-    console.error(`Unhandled backend error (${label}).`);
+  // Handle body-parser Payload Too Large cleanly (never leak stack trace).
+  if (
+    err &&
+    typeof err === "object" &&
+    "type" in err &&
+    (err as { type?: unknown }).type === "entity.too.large"
+  ) {
+    res.status(413).json({
+      success: false,
+      error: {
+        code: "PAYLOAD_TOO_LARGE",
+        message: "Request body exceeds the allowed size limit.",
+      },
+    });
+    return;
   }
+
+  // Safe diagnostic metadata only — never log request bodies, headers, keys, or tokens.
+  const label = err instanceof Error ? err.name : "UnknownError";
+  console.error(
+    `Unhandled backend error (${label}) on ${_req.method} ${_req.path} at ${new Date().toISOString()}.`,
+  );
 
   res.status(500).json({
     success: false,

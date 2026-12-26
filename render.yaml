@@ -1,0 +1,85 @@
+# Render Blueprint for CareerOS (backend Web Service + frontend Static Site)
+# Secrets are NEVER stored here; every sensitive value uses `sync: false`.
+
+services:
+  - type: web
+    name: careeros-backend
+    runtime: node
+    plan: starter
+    rootDir: backend
+    # --include=dev guarantees TypeScript + @types/node + @types/express are installed
+    # from package-lock.json even when NODE_ENV=production is set in Render.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "5000"
+      # Uses the backend default of 1 initially. After deploying, verify the actual
+      # X-Forwarded-For hop count on Render and adjust only if needed.
+      # Exact frontend HTTPS origin (no trailing slash). Update if using a custom domain.
+      - key: CLIENT_ORIGIN
+        sync: false
+      # MongoDB Atlas connection string (manual secret)
+      - key: MONGODB_URI
+        sync: false
+      # Auth secrets — generate random values >= 32 characters (manual secrets)
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: COOKIE_SECRET
+        sync: false
+      # Sarvam AI (backend only — manual secret)
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SARVAM_MODEL
+        value: sarvam-105b
+      - key: SARVAM_CONVERSATION_MODEL
+        value: sarvam-105b-conversations
+      - key: SARVAM_EMBEDDING_MODEL
+        value: embeddinggemma-2
+      - key: SARVAM_TTS_MODEL
+        value: bulbul:v4-flash
+      - key: SARVAM_STT_MODEL
+        value: saaras:v4
+      # Optional: increases GitHub API rate limit for RepoLens (manual secret)
+      - key: GITHUB_TOKEN
+        sync: false
+      # Optional: LiveKit for SpeakFlow Live Rooms (manual secrets)
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      # Optional: n8n automation webhooks (only needed if enabling SpeakFlow webhook triggers)
+      - key: N8N_WEBHOOK_BASE_URL
+        sync: false
+      - key: N8N_WEBHOOK_SECRET
+        sync: false
+
+  - type: web
+    name: careeros-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    envVars:
+      # Leave empty so /api/* requests stay same-origin via the rewrite rule below
+      # and httpOnly; Secure; SameSite=Lax cookies work in all browsers.
+      - key: VITE_API_BASE_URL
+        value: ""
+    routes:
+      # REQUIRED: Replace with the exact hostname Render assigns to careeros-backend
+      # (Render may append a random suffix if careeros-backend.onrender.com is taken).
+      - type: rewrite
+        source: /api/*
+        destination: https://careeros-backend.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html

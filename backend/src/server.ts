@@ -22,17 +22,25 @@ async function start(): Promise<void> {
     startJobRefreshScheduler();
   });
 
-  const shutdown = async (signal: string) => {
+  const shutdown = (signal: string) => {
     console.info(`Received ${signal}. Shutting down gracefully...`);
     stopJobRefreshScheduler();
-    server.close(async () => {
-      await disconnectDatabase();
-      process.exit(0);
+    const forceTimer = setTimeout(() => {
+      console.error("Graceful shutdown timed out after 10s; exiting.");
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    server.close(() => {
+      void disconnectDatabase().finally(() => {
+        clearTimeout(forceTimer);
+        process.exit(0);
+      });
     });
   };
 
-  process.on("SIGINT", () => void shutdown("SIGINT"));
-  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
 
 void start();

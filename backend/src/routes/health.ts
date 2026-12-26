@@ -5,11 +5,12 @@ export const healthRouter = Router();
 
 healthRouter.get("/", (_req, res) => {
   const database = getDatabaseStatus();
+  const isHealthy = database === "connected";
 
-  res.status(200).json({
-    success: true,
+  res.status(isHealthy ? 200 : 503).json({
+    success: isHealthy,
     data: {
-      status: database === "connected" ? "ok" : "degraded",
+      status: isHealthy ? "ok" : "degraded",
       service: "careeros-backend",
       timestamp: new Date().toISOString(),
       database,
