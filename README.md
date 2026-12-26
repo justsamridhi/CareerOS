@@ -5,359 +5,440 @@
 <h1 align="center">CareerOS</h1>
 
 <p align="center">
-  <strong>Experience Your Career Before You Choose It.</strong>
+  <strong>Try the real job before you commit to the career.</strong>
 </p>
 
 <p align="center">
-  An AI-powered career exploration and skill-development platform built with React, Express, TypeScript, MongoDB, and Sarvam AI.
+  An AI-powered career exploration, workplace simulation, communication coaching, and codebase-understanding platform built with React, Vite, Express, TypeScript, MongoDB Atlas, and Sarvam AI.
+</p>
+
+<p align="center">
+  <a href="https://careeros-frontend-ky2a.onrender.com">Live App</a> ·
+  <a href="https://github.com/justsamridhi/CareerOS">GitHub Repository</a> ·
+  <a href="docs/RENDER_DEPLOYMENT.md">Deployment Guide</a>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/React-19-0B2545?style=flat-square" alt="React 19" />
-  <img src="https://img.shields.io/badge/TypeScript-5.8-2E6F9E?style=flat-square" alt="TypeScript 5.8" />
-  <img src="https://img.shields.io/badge/Express-5-0B2545?style=flat-square" alt="Express 5" />
-  <img src="https://img.shields.io/badge/MongoDB-Atlas%20%2F%20Mongoose%209-2E6F9E?style=flat-square" alt="MongoDB" />
-  <img src="https://img.shields.io/badge/Sarvam%20AI-Planned%20%26%20Test%20Script-8BBAD9?style=flat-square" alt="Sarvam AI" />
+  <img src="https://img.shields.io/badge/Vite-8-2E6F9E?style=flat-square" alt="Vite" />
+  <img src="https://img.shields.io/badge/TypeScript-5.8-0B2545?style=flat-square" alt="TypeScript 5.8" />
+  <img src="https://img.shields.io/badge/Express-5-2E6F9E?style=flat-square" alt="Express 5" />
+  <img src="https://img.shields.io/badge/MongoDB-Atlas%20%2F%20Mongoose%209-0B2545?style=flat-square" alt="MongoDB Atlas and Mongoose 9" />
+  <img src="https://img.shields.io/badge/Sarvam%20AI-Integrated-2E6F9E?style=flat-square" alt="Sarvam AI" />
 </p>
+
+---
+
+## Table of Contents
+
+1. [Project Overview](#1-project-overview)
+2. [Problem Statement & Pain Points](#2-problem-statement--pain-points)
+3. [Target Users](#3-target-users)
+4. [Features & Modules](#4-features--modules)
+5. [System Architecture](#5-system-architecture)
+6. [System Workflow](#6-system-workflow)
+7. [Technology Stack](#7-technology-stack)
+8. [Project Structure](#8-project-structure)
+9. [Local Setup & Installation](#9-local-setup--installation)
+10. [Environment Variables](#10-environment-variables)
+11. [API Overview](#11-api-overview)
+12. [Database Design](#12-database-design)
+13. [Testing & Quality Assurance](#13-testing--quality-assurance)
+14. [Deployment Guide](#14-deployment-guide)
+15. [Security & Best Practices](#15-security--best-practices)
+16. [Roadmap & Status](#16-roadmap--status)
+17. [Contributing](#17-contributing)
+18. [License & Acknowledgements](#18-license--acknowledgements)
 
 ---
 
 ## 1. Project Overview
 
-**CareerOS** is a full-stack career exploration and skill-development platform designed for students, early-career professionals, and career changers. Instead of asking learners to pick a career from bullet-point job descriptions alone, CareerOS brings role exploration, realistic workplace simulations, communication practice, codebase understanding, and profile guidance into one calm, unified workspace.
+**CareerOS** is a full-stack career exploration and skill-development platform built to help learners **try real work before committing to a career path**.
 
-CareerOS is being built for the **Sarvam AI Year-End Hackathon 2026** (Track: *Learn a New Skill*).
+Rather than relying on static career quizzes or dense job portals, CareerOS brings together career discovery, role matching, realistic workplace simulation, multilingual speaking practice, and deterministic GitHub repository analysis inside a single calm, responsive workspace.
 
----
-
-## 2. Problem Statement
-
-Students and early-career builders often learn languages, frameworks, and theory without knowing what working in a specific role actually involves. Common friction points include:
-
-- Job descriptions rarely show what day-to-day professional tasks feel like.
-- Academic coursework often leaves a gap between knowing concepts and practising workplace judgment.
-- Builders struggle to explain their own projects and architectural decisions aloud during interviews.
-- Career exploration tools, practice apps, and documents are scattered across disconnected platforms.
+**What makes CareerOS different:**
+- **Evidence-first matching & analysis:** Role Match, RepoLens architecture diagrams, and RepoLens slides are grounded in real database records, AST static analysis, and source references — never fabricated demos or hidden prompts.
+- **Voice-native Indian language AI:** Powered by **Sarvam AI** (`sarvam-105b`, `sarvam-105b-conversations`, `embeddinggemma-2`, `sarvam-prism`, `sarvam-translate:v1`, `saaras:v4`, `bulbul:v3`, and `bulbul:v4-flash`).
+- **One connected journey:** Choosing a role in Career Explorer persists into Job Simulator, practising communication runs inside SpeakFlow, and preparing to defend a real GitHub project runs inside RepoLens.
 
 ---
 
-## 3. Our Solution
+## 2. Problem Statement & Pain Points
 
-CareerOS addresses these gaps through a guided, practical journey:
-
-1. **Discover** — Explore career fields across multiple industries (technology, AI & data, healthcare, teaching, finance, business, design, cybersecurity, skilled trades, marketing, and hospitality).
-2. **Personalise** — Complete an optional, guided profile setup featuring copy-paste AI-assisted JSON import (with strict Zod validation and user-confirmed review).
-3. **Experience** — Step into a unified **Career Workspace** covering role exploration, task simulation, speaking practice, structured debate, and GitHub repository walkthroughs.
-
----
-
-## 4. Key Features
-
-| Feature | Description | Current Status |
-|---|---|---|
-| **Landing Page** (`/`) | Editorial landing page with interactive Canvas dotted-grid cursor spotlight, staggered entrance animations, workspace preview, 3-step flow, and FAQ accordion. | Implemented |
-| **Authentication** (`/auth`) | Split-screen Sign In / Sign Up with Zod validation, bcrypt password hashing, HS256 JWT in `httpOnly` cookies, server-side logout revocation, and CSRF Origin checks. | Implemented |
-| **Guided Onboarding** (`/onboarding`) | Centered welcome modal (`Set up my profile` / `Do this later`), two-mode copy-paste AI prompt (`Use my existing information` / `Ask me a few questions`), Zod JSON parser with deduplication, multi-industry setup, and MongoDB persistence. | Implemented |
-| **Dashboard** (`/dashboard`) | Sidebar-free horizontal workspace dashboard with visible navy-to-ocean-blue ambient gradients, unified icy-blue glass cards, dynamic greeting, 5 workspace entry points, and `My Progress`. | Implemented |
-| **Career Explorer** (`/workspace?tab=explorer`) | Browse and compare technology roles, responsibilities, core skills, and enrol for the current session. | Preview UI |
-| **Job Simulator** (`/workspace?tab=simulator`) | Realistic task briefs with acceptance criteria and draft evidence submission UI. | Preview UI (backend evaluation planned) |
-| **SpeakFlow** (`/workspace?tab=speakflow`) | Timed speaking studio UI (prompt, tone toggle, countdown timer). Multilingual voice agent planned with Sarvam `saaras:v4` & `bulbul:v4-flash`. | Preview UI / Planned |
-| **Debate Arena** (`/workspace?tab=debate`) | Structured topic selector, stance toggle, and opening argument composer. AI personas planned. | Preview UI / Planned |
-| **RepoLens** (`/workspace?tab=repolens`) | GitHub repository URL validator. Live file-tree inspection and evidence-backed architecture diagrams planned. | Preview UI / Planned |
-| **CareerOS AI Companion** | Dedicated dashboard section for planned direct Sarvam LLM career guidance. Currently links to the optional copy-paste profile assistant. | Planned (`Coming soon`) |
-| **Career Vault** | Planned private document storage for resumes, certificates, and project docs with future Sarvam Vision extraction and Mayura translation. | Planned (`Coming soon`) |
-| **My Progress** | Compact dashboard progress section showing real persisted skill counts and session enrollments with honest empty states. | Implemented (baseline) |
+- **Choosing blind:** Students pick degrees or career tracks without experiencing what day-to-day work in that role actually looks like.
+- **Limited practical exposure:** Academic theory rarely bridges the gap to realistic workplace judgment, communication, and trade-offs.
+- **Unclear skill gaps:** Learners struggle to tell which skills they already have versus which ones to build before applying.
+- **Scattered guidance:** Role discovery, speaking practice, resume preparation, and project defense live across disconnected tools.
+- **Difficulty presenting technical projects:** Developers often struggle to map, understand, and clearly pitch their own GitHub repositories during interviews.
+- **Lack of speaking practice:** Learners rarely get structured, low-pressure feedback on workplace conversations and debates in English or Indian languages.
 
 ---
 
-## 5. Screenshots and Visual Previews
+## 3. Target Users
 
-The approved brand mark is stored at [`frontend/logo.png`](frontend/logo.png) and displayed at the top of this README.
-
-Additional full-page UI screenshots have not been added to the repository yet. To add them later, place optimised images in `docs/screenshots/` and reference them here.
+- **School & university students** exploring career options across industries.
+- **Fresh graduates** preparing for technical interviews and project defense.
+- **Early-career professionals** identifying transferable skills and lateral/upward moves.
+- **Career switchers** testing realistic role expectations before transitioning.
+- **Self-taught builders** seeking clear architecture views, pitches, and speaking practice around their public GitHub repos.
 
 ---
 
-## 6. Sarvam AI Integration
+## 4. Features & Modules
 
-> **Honesty note:** No live Sarvam AI calls are currently wired into Express application routes or frontend features. A standalone backend connection test script exists for verifying API credentials.
+| Module | Status | What It Does | How Users Interact |
+|--------|--------|--------------|--------------------|
+| **Authentication & Onboarding** | **Implemented** | Secure registration, login, logout with token revocation, and profile onboarding (skills, interests, selected role). | Sign up / sign in on `/auth`, complete onboarding, and restore sessions automatically via `httpOnly` cookies. |
+| **Career Explorer & Role Match** | **Implemented** | Browse/search/filter curated roles across industries, view skill-gap breakdowns, save careers, and run semantic Role Match (`embeddinggemma-2` + `sarvam-105b` with deterministic fallback). | Open **Workspace → Career Explorer**, search roles, inspect details, select a starting role, and open Job Simulator. |
+| **Job Simulator** | **Implemented** | Loads the user's saved `selectedStartingRole` from MongoDB and presents realistic role-specific tasks (never falling back to another role's tasks). | Pick a role in Career Explorer and launch **Job Simulator**. |
+| **Live Opportunities & Easy Apply Prep** | **Implemented** | Opportunity discovery and structured application-preparation flows integrated with existing job postings and profile data. | Explore opportunities from Career Explorer and prepare copy-ready application details. |
+| **SpeakFlow — Rehearse** | **Implemented** | AI workplace communication rehearsal using `sarvam-105b`, `sarvam-105b-conversations`, `saaras:v4`, and `bulbul:v4-flash` with editable briefs, goals, and comparisons. | Enter what you're preparing for, practise by voice or text, review quoted feedback, and retry. |
+| **SpeakFlow — AI Debate & Live Rooms** | **Implemented** *(LiveKit optional)* | 1v1 3-turn AI Debate with Stop voice and Help hints; Live Rooms backed by LiveKit when configured. | Open **SpeakFlow → Debate**, practise 1v1 turns or join/host Live Rooms (requires LiveKit env vars). |
+| **SpeakFlow — Language Foundation** | **Implemented** | Centralized language registry and saved practice language preferences (`en-IN`, `hi-IN`) with translation/transliteration helpers. | Select preferred practice language from the top SpeakFlow bar. |
+| **SpeakFlow — Vocabulary & Community** | **Implemented** *(Community hidden in main nav)* | Spaced-repetition vocabulary decks (FSRS-4.5) and language-exchange backend routes preserved in the codebase. | Existing API routes remain intact under `/api/v1/speakflow/*`. |
+| **RepoLens** | **Implemented** | Analyses public GitHub repositories without executing repo code: AST imports, Express router mounts, feature grouping, chunk/token budgets, versioned caching (`ANALYZER_VERSION`), **Overview** (4-section clean view + Details drawer + `Explore` + `Health` + Pitch practice), **Architecture** (`Layered` / `Directories` / `Files` modes + mode-matched Mermaid + SVG/PNG export), **Code Digest** (Gitingest-style filters + secret masking), **Slides** (5-slide branded CareerOS™ deck + PDF/PNG/JSON export), and **Voice Interview** (`saaras:v4` + `bulbul:v3` `"priya"` + `sarvam-105b` + `sarvam-prism`). | Paste a public GitHub URL in **Workspace → RepoLens**, optionally estimate AI calls, analyse/re-analyse, explore tabs, and practise defending your project. |
+| **AI Companion & Career Vault** | **Planned / UI Preview** | Dashboard preview cards marked *Coming soon*. | Visible on dashboard as planned future modules. |
+| **n8n Automation Webhooks** | **Optional / Not Deployed** | Documented workflow templates for SpeakFlow community automation. | Enable via `N8N_WEBHOOK_BASE_URL` and `N8N_WEBHOOK_SECRET` when deployed. |
 
-### Implemented (Test Script Only)
-- [`backend/src/scripts/testSarvam.ts`](backend/src/scripts/testSarvam.ts) — Minimal Node.js script using built-in `fetch` and `dotenv/config` to send a single request to `POST https://api.sarvam.ai/v2/chat/completions` with model `sarvam-105b-conversations` and the `api-subscription-key` header.
-- [`frontend/src/services/profileAiProvider.ts`](frontend/src/services/profileAiProvider.ts) — Provider-agnostic TypeScript interface preparing for future server-side Sarvam integration (no API keys or fake calls).
+---
 
-### Planned Integrations
-See [`docs/architecture/sarvam-ai-and-speakflow.md`](docs/architecture/sarvam-ai-and-speakflow.md) for the full design specification:
+## 5. System Architecture
 
-| Sarvam Product | Planned Role in CareerOS | Status |
-|---|---|---|
-| **Sarvam Token Factory (`POST /v2/chat/completions`)** | Career recommendations, Job Simulator assignment generation & evaluation, Debate Arena personas, RepoLens explanations, and AI Companion (`sarvam-105b`, `sarvam-105b-conversations`, configurable open-weight candidates). | Planned (test script exists) |
-| **Saaras v4 (`saaras:v4`)** | Speech-to-text with automatic language detection and code-mixed speech (e.g., Hinglish) for SpeakFlow. | Planned |
-| **Bulbul v4 Flash (`bulbul:v4-flash`)** | Text-to-speech across **11 planned Indian language options** (Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu, Indian English). | Planned |
-| **Mayura** | Indian-language translation where supported by current APIs. | Planned |
-| **Sarvam Document AI / Vision** | Resume and certificate extraction for Career Vault. | Planned |
+```mermaid
+flowchart TB
+  User["User (Browser)"] --> FE["Frontend: React 19 + Vite + Tailwind CSS v4 (Render Static Site)"]
+  FE -->|"Same-origin /api/* rewrite (httpOnly cookie)"| BE["Backend: Express 5 + TypeScript (Render Web Service)"]
+
+  subgraph API["Backend Core"]
+    MW["Helmet + CORS + CSRF Origin Check + Rate Limiting + Zod"]
+    Auth["JWT Auth (bcrypt + tokenVersion)"]
+    Routes["REST Routes: auth, profile, careers, jobs, applications, repolens, speakflow"]
+    Jobs["In-process Async Jobs (RepoLens map-reduce + jobScheduler)"]
+  end
+
+  BE --> MW --> Auth --> Routes
+  Routes --> Jobs
+
+  Routes --> DB[("MongoDB Atlas (Mongoose 9)")]
+  Jobs --> DB
+
+  Routes --> Sarvam["Sarvam AI APIs (105B, Conversations, EmbeddingGemma-2, Prism, Translate, Saaras v4, Bulbul v3/v4-flash)"]
+  Jobs --> GitHub["GitHub REST API (public repo tree & files)"]
+  Routes -.->|"Optional"| LiveKit["LiveKit Cloud (WebRTC Live Rooms)"]
+  Routes -.->|"Optional"| N8N["n8n Webhooks"]
+```
+
+---
+
+## 6. System Workflow
+
+```mermaid
+flowchart LR
+  A["Landing Page"] --> B["Sign Up / Sign In (/auth)"]
+  B --> C["Onboarding (Profile & Skills)"]
+  C --> D["Dashboard"]
+  D --> E["Career Explorer & Role Match"]
+  D --> F["Job Simulator"]
+  D --> G["SpeakFlow (Rehearse / Debate / History)"]
+  D --> H["RepoLens (Overview / Explore / Health / Architecture / Digest / Slides / Interview)"]
+  E -->|"Saves selectedStartingRole"| F
+  E & F & G & H --> I["Saved Results & History in MongoDB Atlas"]
+```
 
 ---
 
 ## 7. Technology Stack
 
-Verified directly from [`frontend/package.json`](frontend/package.json) and [`backend/package.json`](backend/package.json):
-
-| Layer | Technologies |
-|---|---|
-| **Frontend** | React 19, Vite 8, TypeScript 5.8, Tailwind CSS 4 (`@tailwindcss/vite`), React Router 8, Zustand 5, React Hook Form 7, Zod 4, `@hookform/resolvers`, Lucide React |
-| **Backend** | Node.js (20+ / 24 LTS verified), Express 5, TypeScript 5.8, Mongoose 9, Zod 4, `bcrypt` 6, `jsonwebtoken` 9, `cookie-parser`, `cors`, `helmet`, `express-rate-limit`, `dotenv`, `tsx` |
-| **Database** | MongoDB Atlas (single `users` collection with embedded `profile` subdocument) |
-| **Testing** | Vitest 5, Supertest 7, React Testing Library 16, `@testing-library/jest-dom`, `jsdom` |
-| **Planned Deployment** | Frontend on Vercel, Backend on Render, Database on MongoDB Atlas *(not yet deployed)* |
-
----
-
-## 8. System Architecture
-
-The frontend and backend run as independent TypeScript applications. In local development, Vite proxies `/api` requests to `http://127.0.0.1:5000` (avoiding Windows IPv6 `localhost` resolution mismatches). All authentication cookies are `httpOnly` and scoped securely; all external secrets stay exclusively on the backend.
-
-```mermaid
-flowchart LR
-    Browser["Browser (React 19 + Vite SPA)"]
-    Proxy["Vite Dev Proxy (/api to 127.0.0.1:5000)"]
-    API["Express 5 REST API (backend/)"]
-    Auth["Auth & CSRF Middleware (JWT httpOnly Cookie)"]
-    DB[("MongoDB Atlas (users + embedded profile)")]
-    Sarvam["Sarvam AI API (Planned / test script only)"]
-
-    Browser -->|"credentials: include"| Proxy
-    Proxy --> API
-    API --> Auth
-    Auth --> DB
-    API -.->|"backend-only SARVAM_API_KEY"| Sarvam
-```
+| Category | Technology | Purpose in CareerOS |
+|----------|------------|---------------------|
+| **Frontend** | React 19, Vite 8, TypeScript 5.8 | Single-page application, routing, fast builds, strict type safety. |
+| **Styling & UI** | Tailwind CSS v4, Lucide React | Beach-blue, seafoam, and warm ivory design system and icons. |
+| **Forms & State** | React Hook Form, Zod, Zustand | Form validation and lightweight client state management. |
+| **Architecture Diagrams** | `@xyflow/react`, `elkjs` | Interactive layered & directory architecture diagrams in RepoLens. |
+| **Realtime Audio (optional)** | `livekit-client`, `@livekit/components-react` | WebRTC live audio rooms for SpeakFlow Live Rooms. |
+| **Backend** | Node.js (>=20), Express 5, TypeScript 5.8 | Modular REST API and static-analysis engine. |
+| **Database & ODM** | MongoDB Atlas, Mongoose 9 | Persistence for users, profiles, careers, jobs, SpeakFlow, and RepoLens. |
+| **Auth & Security** | `bcrypt`, `jsonwebtoken`, `cookie-parser`, `helmet`, `cors`, `express-rate-limit` | Password hashing (12 rounds), HS256 `httpOnly` JWT cookies, CSRF origin check, security headers, rate limiting. |
+| **AI Services** | Sarvam AI (`sarvam-105b`, `sarvam-105b-conversations`, `embeddinggemma-2`, `sarvam-prism`, `sarvam-translate:v1`, `saaras:v4`, `bulbul:v3`, `bulbul:v4-flash`) | Role Match embeddings, explanations, multilingual rehearsal/debate, RepoLens summaries, architecture verb verification, STT, TTS, translation. |
+| **Static Analysis** | TypeScript Compiler API (`typescript`) | Deterministic AST parsing of imports, routes, mounts, and call chains in RepoLens (never executes analysed repo code). |
+| **Testing** | Vitest, Supertest, Testing Library, jsdom | Backend unit/API tests and frontend component/lazy-loading tests. |
+| **Deployment** | Render Blueprint (`render.yaml`) | Free-tier backend Web Service + frontend Static Site with same-origin `/api/*` rewrite. |
 
 ---
 
-## 9. Project Directory Structure
+## 8. Project Structure
 
 ```text
 CareerOS/
-├── frontend/                     # React 19 + Vite 8 + TypeScript SPA
-│   ├── logo.png                  # Approved CareerOS logo asset
-│   ├── src/
-│   │   ├── components/           # BrandLogo, LiquidGlassBackground, DashboardShell, AppShell, ProtectedRoute
-│   │   ├── data/                 # Reference roles catalogue & multi-industry onboarding options
-│   │   ├── pages/                # LandingPage, AuthPage, OnboardingPage, DashboardPage, WorkspacePage
-│   │   ├── services/             # authApi, profileApi, dashboardApi, profileAiProvider interface
-│   │   ├── store/                # Zustand session & workspace state (useCareerStore)
-│   │   ├── utils/                # onboardingParser (Zod JSON validation + prompt builders)
-│   │   ├── App.tsx               # Routes & session restoration
-│   │   ├── App.test.tsx          # Frontend Vitest + RTL tests
-│   │   └── index.css             # Tailwind v4 tokens, glass card & motion utilities
-│   ├── .env.example
-│   ├── package.json
-│   └── vite.config.ts
-├── backend/                      # Express 5 + Mongoose 9 + TypeScript API
-│   ├── src/
-│   │   ├── config/               # Zod env validation (env.ts) & MongoDB connector (db.ts)
-│   │   ├── middleware/           # requireAuth, csrfOriginCheck, errorHandler
-│   │   ├── models/               # Authoritative UserModel (embedded profile subdocument)
-│   │   ├── routes/               # health.ts, auth.ts, profile.ts, dashboard.ts
-│   │   ├── scripts/              # testSarvam.ts (standalone Sarvam API smoke test)
-│   │   ├── utils/                # bcrypt & HS256 JWT / cookie helpers
-│   │   ├── validators/           # Zod schemas for auth & profile
-│   │   ├── app.ts                # Express app factory
-│   │   └── server.ts             # Startup (waits for MongoDB before listening)
-│   ├── tests/                    # health.test.ts, auth.test.ts, profile.test.ts, dashboard.test.ts
-│   ├── .env.example
-│   ├── package.json
-│   └── tsconfig.json
-├── shared/
-│   └── contracts/api.ts          # Shared TypeScript route constants & DTO interfaces
-├── database/                     # Schema documentation, index specifications & seed rules
+├── render.yaml                  # Render Blueprint (backend Web Service + frontend Static Site)
+├── verify.ps1                   # Local verification script (runs typecheck, test, build -> verify.log)
+├── README.md                    # Project documentation
 ├── docs/
-│   └── architecture/
-│       └── sarvam-ai-and-speakflow.md
-├── .gitignore
-└── README.md
+│   ├── RENDER_DEPLOYMENT.md     # Render Blueprint deployment & troubleshooting guide
+│   ├── DEPLOYMENT.md            # General production checklist
+│   ├── repolens-requirements.md # RepoLens feature audit checklist
+│   ├── repolens-test-cases.md   # RepoLens edge cases documented
+│   └── repolens-report.md       # RepoLens implementation status report
+├── backend/
+│   ├── package.json             # Express 5 + TypeScript scripts & dependencies
+│   ├── tsconfig.json            # Strict TypeScript build config (src -> dist)
+│   ├── .env.example             # Backend environment variable placeholders
+│   ├── src/
+│   │   ├── server.ts            # Bootstraps DB, Express server, scheduler & graceful shutdown
+│   │   ├── app.ts               # Helmet, CORS, rate limit, scoped JSON parsers & route mounts
+│   │   ├── config/              # env.ts (Zod validation) & db.ts (Mongoose connection)
+│   │   ├── middleware/          # auth.ts (requireAuth, csrfOriginCheck) & errorHandler.ts
+│   │   ├── models/              # User, CareerRole, JobPosting, etc.
+│   │   ├── routes/              # health, auth, profile, dashboard, careers, jobs, applications
+│   │   ├── services/            # sarvamClient.ts, aiOutput.ts, jobScheduler.ts, etc.
+│   │   ├── utils/               # auth.ts (bcrypt, JWT signing/verification, cookie helpers)
+│   │   └── modules/
+│   │       ├── repolens/        # github, analyze, graph, mermaid, overview, architecture, slides, jobs, models, routes, sarvam
+│   │       └── speakflow/       # core, rehearse, debate, language, soft-skills, community, vocabulary
+│   └── tests/                   # Vitest + Supertest suites
+└── frontend/
+    ├── package.json             # React 19 + Vite + Vitest scripts & dependencies
+    ├── tsconfig.json            # Strict TypeScript config (noEmit)
+    ├── vite.config.ts           # Vite dev proxy (/api -> 127.0.0.1:5000) & Vitest config
+    ├── vercel.json              # Optional legacy Vercel rewrite config
+    ├── .env.example             # Frontend public env placeholder (VITE_API_BASE_URL)
+    └── src/
+        ├── services/            # Typed API clients (repolensApi, speakFlowCoreApi, etc.)
+        └── components/workspace/
+            ├── RepoLensPanel.tsx
+            ├── RepoArchitectureView.tsx
+            ├── SpeakFlowShell.tsx
+            └── repolens/        # Header, Overview, Explore, Health, Pitch, Digest, Slides, DirectoryExplorer, ErrorBoundary
 ```
 
 ---
 
-## 10. Installation and Local Setup (Windows PowerShell)
+## 9. Local Setup & Installation
 
 ### Prerequisites
-- Node.js `>= 20` (tested on Node.js `24.19.0` with npm `11.17.0`)
-- Git
-- A MongoDB Atlas cluster connection string
+- **Node.js** `>= 20.0.0` and **npm**
+- A **MongoDB Atlas** cluster (or local MongoDB URI)
+- A **Sarvam AI API key** (backend only)
 
 ### 1. Clone the repository
-```powershell
+```bash
 git clone https://github.com/justsamridhi/CareerOS.git
-Set-Location CareerOS
+cd CareerOS
 ```
 
-### 2. Install backend dependencies
+### 2. Install dependencies
+
+**Windows (PowerShell):**
 ```powershell
-Set-Location backend
+Set-Location E:\CareerOS\backend
+npm install
+
+Set-Location E:\CareerOS\frontend
 npm install
 ```
 
-### 3. Install frontend dependencies
-```powershell
-Set-Location frontend
-npm install
+**macOS / Linux:**
+```bash
+cd backend && npm install
+cd ../frontend && npm install
 ```
 
----
+### 3. Configure environment variables
+Copy `.env.example` to `.env` in both `backend/` and `frontend/`, and fill in your real values locally (never commit `.env`).
 
-## 11. Environment Variables
-
-Copy the example templates and fill in real values locally. **Never commit `.env` files, API keys, database URIs, or secrets.**
-
+**Windows (PowerShell):**
 ```powershell
 Copy-Item backend\.env.example backend\.env
 Copy-Item frontend\.env.example frontend\.env
 ```
 
-### Backend (`backend/.env`)
-| Variable | Required | Description |
-|---|---|---|
-| `NODE_ENV` | Yes | `development`, `test`, or `production` |
-| `PORT` | Yes | Express port (default `5000`) |
-| `CLIENT_ORIGIN` | Yes | Allowed CORS & CSRF origin (e.g., `http://localhost:5173`, no trailing slash) |
-| `MONGODB_URI` | Yes (runtime) | MongoDB Atlas connection string |
-| `JWT_SECRET` | Yes (auth) | Random secret for HS256 JWT signing (`>= 16` chars; use `>= 32` in prod) |
-| `JWT_EXPIRES_IN` | Yes | Token lifetime (default `1d`) |
-| `COOKIE_SECRET` | Optional | Secret for cookie signing (`>= 16` chars if set) |
-| `SARVAM_API_KEY` | Optional | Used only by `backend/src/scripts/testSarvam.ts` (never exposed to frontend) |
+**macOS / Linux:**
+```bash
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+```
 
-### Frontend (`frontend/.env`)
-| Variable | Required | Description |
-|---|---|---|
-| `VITE_API_BASE_URL` | Optional | Leave empty in local dev so Vite proxies `/api` to `http://127.0.0.1:5000`. Set to the deployed backend URL in production. |
+### 4. Start backend and frontend (two terminals)
 
----
-
-## 12. Running Frontend, Backend & Verification
-
-### Start the backend (Terminal 1)
-```powershell
-Set-Location backend
+**Terminal 1 — Backend (`http://localhost:5000`):**
+```bash
+cd backend
 npm run dev
 ```
-The server connects to MongoDB Atlas before binding to `http://localhost:5000`.
 
-### Start the frontend (Terminal 2)
-```powershell
-Set-Location frontend
+**Terminal 2 — Frontend (`http://localhost:5173`, proxies `/api` to `127.0.0.1:5000`):**
+```bash
+cd frontend
 npm run dev
 ```
-Open `http://localhost:5173`.
 
-### Typecheck, test, and build
+### 5. Run tests & production builds
+
+**Windows (PowerShell — runs everything and writes `verify.log`):**
 ```powershell
-# Backend
-Set-Location backend
-npm run typecheck
-npm run test
-npm run build
-
-# Frontend
-Set-Location frontend
-npm run typecheck
-npm run test
-npm run build
+Set-Location E:\CareerOS
+.\verify.ps1
 ```
 
-### Standalone Sarvam API test script (optional)
-After adding `SARVAM_API_KEY` to `backend/.env`:
-```powershell
-Set-Location backend
-npx tsx src/scripts/testSarvam.ts
+**Individual commands (any OS):**
+```bash
+cd backend && npm run typecheck && npm run test && npm run build
+cd ../frontend && npm run typecheck && npm run test && npm run build
 ```
 
 ---
 
-## 13. API Overview
+## 10. Environment Variables
 
-All implemented endpoints are prefixed with `/api/v1`:
+> **Never commit `.env` files or real credentials.** See [backend/.env.example](file:///E:/CareerOS/backend/.env.example) and [frontend/.env.example](file:///E:/CareerOS/frontend/.env.example) for templates.
 
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/v1/health` | Public | Returns service health and MongoDB connection state |
-| `POST` | `/api/v1/auth/signup` | Public (rate-limited) | Creates user, hashes password with `bcrypt`, sets `httpOnly` cookie |
-| `POST` | `/api/v1/auth/login` | Public (rate-limited) | Verifies credentials (generic `401` on failure), sets `httpOnly` cookie |
-| `POST` | `/api/v1/auth/logout` | Optional cookie | Increments server-side `tokenVersion` to revoke old JWTs, clears cookie |
-| `GET` | `/api/v1/auth/me` | Required | Returns authenticated safe user payload |
-| `GET` | `/api/v1/profile` | Required | Returns authenticated user's embedded profile & `profileCompleted` |
-| `PUT` | `/api/v1/profile` | Required | Partially updates profile fields via `$set` without overwriting account fields |
-| `GET` | `/api/v1/dashboard/summary` | Required | Returns user summary, honest metric counts, and up to 3 deterministic recommendations |
+### Backend (`backend/.env` / Render Environment)
 
----
+| Variable | Required | Purpose | Where to Obtain / Configure |
+|----------|----------|---------|-----------------------------|
+| `NODE_ENV` | Yes (prod) | `development`, `test`, or `production` | Set `production` on Render |
+| `PORT` | No | HTTP listen port (default `5000`) | Local or Render environment |
+| `TRUST_PROXY_HOPS` | No | Proxy hops for `trust proxy` (default `1`) | Verify against live proxy chain after deploy |
+| `CLIENT_ORIGIN` | Yes (prod) | Exact frontend origin allowed by CORS & CSRF check | Exact `https://` frontend URL (no trailing slash) |
+| `MONGODB_URI` | Yes (prod) | MongoDB Atlas connection string | MongoDB Atlas → Connect |
+| `JWT_SECRET` | Yes (prod) | Signing secret for JWT cookies (≥32 chars in prod) | Generate cryptographically random string |
+| `JWT_EXPIRES_IN` | No | JWT expiration (default `1d`) | e.g. `1d` |
+| `COOKIE_SECRET` | Yes (prod) | Cookie signing secret (≥32 chars in prod) | Generate cryptographically random string |
+| `SARVAM_API_KEY` | Yes (for AI) | Backend-only Sarvam AI API key | Sarvam AI Dashboard |
+| `SARVAM_MODEL` | No | Reasoning model (default `sarvam-105b`) | Leave default unless upgrading |
+| `SARVAM_CONVERSATION_MODEL` | No | Conversation model (default `sarvam-105b-conversations`) | Leave default |
+| `SARVAM_EMBEDDING_MODEL` | No | Semantic embedding model (default `embeddinggemma-2`) | Leave default |
+| `SARVAM_TTS_MODEL` | No | SpeakFlow TTS model (default `bulbul:v4-flash`; RepoLens uses `bulbul:v3`) | Leave default |
+| `SARVAM_STT_MODEL` | No | Speech-to-text model (default `saaras:v4`) | Leave default |
+| `GITHUB_TOKEN` | Optional | Increases GitHub API rate limit for RepoLens | GitHub Personal Access Token (read-only public) |
+| `LIVEKIT_URL` | Optional | LiveKit WebRTC server URL | LiveKit Cloud |
+| `LIVEKIT_API_KEY` | Optional | LiveKit API key | LiveKit Cloud |
+| `LIVEKIT_API_SECRET` | Optional | LiveKit API secret (backend only) | LiveKit Cloud |
+| `N8N_WEBHOOK_BASE_URL` | Optional | Base URL for n8n workflow triggers | Self-hosted or n8n Cloud |
+| `N8N_WEBHOOK_SECRET` | Optional | HMAC secret (≥16 chars) for n8n webhooks | Generate random secret |
 
-## 14. Database Architecture
+### Frontend (`frontend/.env` / Render Static Site)
 
-CareerOS currently uses **one authoritative Mongoose collection** in [`backend/src/models/User.ts`](backend/src/models/User.ts):
-
-- **`users`**
-  - Account fields: `fullName`, `email` (unique, lowercase, trimmed), `passwordHash` (`select: false`), `role` (`student` \| `admin`), `profileCompleted`, `tokenVersion`, timestamps.
-  - Embedded `profile` subdocument: `careerInterests`, `customInterest`, `rolesAndCourses`, `primaryGoal`, `experienceLevel` (`""` \| `beginner` \| `exploring` \| `some_experience` \| `experienced`), `workingStyle`, `skills`, `education`, `projects`, `workExperience`, `careerGoals`, `selectedStartingRole`, `onboardingStatus` (`not_started` \| `in_progress` \| `skipped` \| `completed`).
-
-See [`database/README.md`](database/README.md) and [`database/indexes/README.md`](database/indexes/README.md) for planned future collections (`careerpaths`, `enrollments`, `assignments`, `submissions`, `evaluations`, `speakingsessions`, `repositories`, `repositoryanalyses`, `applications`, `notifications`, `progress`).
-
----
-
-## 15. Security Considerations
-
-- Passwords hashed with **`bcrypt`** (12 rounds); `passwordHash` is excluded by default (`select: false`) and stripped by `toSafeUser()`.
-- Session JWTs pinned to **`HS256`** and stored exclusively in **`httpOnly` cookies** (`secure: true; sameSite: "none"` in production; `sameSite: "lax"` in development). Nothing is stored in `localStorage`.
-- Server-side logout revocation via `tokenVersion` increment on MongoDB.
-- Generic `"Invalid email or password."` error on login failures to prevent account enumeration.
-- **CSRF defense:** `csrfOriginCheck` validates the `Origin` header against `CLIENT_ORIGIN` on state-changing requests alongside CORS `credentials: true`.
-- Security headers via **Helmet** and global + stricter auth rate limiting via **`express-rate-limit`**.
-- Strict ownership enforcement: every profile and dashboard query resolves strictly from `req.user.id` (never trusting frontend-supplied user IDs).
-- Environment secrets validated with Zod on boot; startup logs never print `MONGODB_URI`, passwords, or API keys.
+| Variable | Required | Purpose |
+|----------|----------|---------|
+| `VITE_API_BASE_URL` | No | Leave **empty** locally (Vite proxy) and in production (Render `/api/*` same-origin rewrite so `SameSite=Lax` cookies work). |
 
 ---
 
-## 16. Current Implementation Status
+## 11. API Overview
 
-| Status | Modules |
-|---|---|
-| **Implemented** | Landing page with interactive Canvas dotted spotlight · Full-stack JWT cookie authentication (`/auth` + backend endpoints) · Guided multi-industry onboarding with two-mode AI prompt builder & Zod JSON import (`/onboarding` + `GET/PUT /api/v1/profile`) · Simplified sidebar-free Dashboard with icy-blue glass cards (`/dashboard` + `GET /api/v1/dashboard/summary`) · Standalone Sarvam API test script (`testSarvam.ts`) |
-| **In Progress** | Career Workspace UI modules (`/workspace`: Career Explorer, Job Simulator, SpeakFlow, Debate Arena, RepoLens) — interactive preview UI built; backend persistence & AI execution pending |
-| **Planned** | Direct Sarvam Token Factory integration (Job Simulator evaluation, Debate Arena personas, RepoLens analysis, AI Companion chat) · SpeakFlow multilingual voice agent (`saaras:v4` + `bulbul:v4-flash` across 11 Indian languages) · Career Vault private document storage with Sarvam Vision & Mayura · Persistent Enrollments, Progress history & Application Tracker · Production deployment (Vercel & Render) |
+All API routes are mounted under `/api/v1` in [app.ts](file:///E:/CareerOS/backend/src/app.ts):
 
----
-
-## 17. Roadmap
-
-1. **Workspace Persistence:** Add MongoDB models and REST endpoints for Career Paths, Enrollments, Job Simulator submissions, and Application Tracker.
-2. **Sarvam AI Backend Integration:** Build the modular `backend/src/integrations/sarvam/` service over `/v2/chat/completions` for recommendations, evaluations, Debate Arena, and AI Companion.
-3. **SpeakFlow Multilingual Voice:** Connect `saaras:v4` (STT) and `bulbul:v4-flash` (TTS) with fair, non-penalising feedback across the 11 planned Indian languages.
-4. **RepoLens:** Connect GitHub REST API file-manifest inspection with evidence-verified architecture explanations.
-5. **Career Vault:** Add private authenticated document storage with Sarvam Vision extraction and Mayura translation.
-6. **Production Deployment:** Deploy `frontend/` to Vercel and `backend/` to Render with cross-origin cookie verification.
+| Group | Prefix | Auth | Highlights |
+|-------|--------|------|------------|
+| **Health** | `/api/v1/health` | Public | `GET /` — returns `200` (`status: "ok"`) when MongoDB is connected, `503` (`status: "degraded"`) otherwise. |
+| **Auth** | `/api/v1/auth` | Mixed | Register, login, logout (tokenVersion revocation), current session (`/me`). |
+| **Profile & Dashboard** | `/api/v1/profile`, `/api/v1/dashboard` | Required | User profile, `selectedStartingRole`, and dashboard overview data. |
+| **Careers** | `/api/v1/careers` | Mixed | Career catalogue, search/filters, saved careers, Role Match. |
+| **Jobs & Applications** | `/api/v1/jobs`, `/api/v1/applications` | Required | Opportunity discovery and saved application prep. |
+| **RepoLens** | `/api/v1/repolens` | Required | `POST /estimate`, `POST /analyze`, `GET /jobs/:id`, `POST /jobs/:id/cancel`, `GET /analyses`, `GET /analyses/:id`, `DELETE /analyses/:id`, `POST /analyses/:id/features`, `POST /analyses/:id/architecture`, `POST /analyses/:id/slides`, `POST /analyses/:id/pitch`, `PATCH /analyses/:id/pitch`, `POST /analyses/:id/pitch-feedback`, `POST /analyses/:id/answer`, `POST /speak`. |
+| **SpeakFlow Core** | `/api/v1/speakflow` | Scoped | `POST/GET/DELETE /sessions`, `POST /sessions/:id/transcribe` (12 MB limit), `POST /sessions/:id/analyze`, debate & TTS routes. Public soft-skills scenario catalogue remains unauthenticated. |
+| **SpeakFlow Modules** | `/api/v1/speakflow/{soft-skills,community,vocabulary,debate,rehearse}` | Required (except public catalogues) | Rehearsal briefs/reports, 1v1 & Live Rooms debates, FSRS-4.5 vocabulary decks, language exchange community. |
 
 ---
 
-## 18. Contributing
+## 12. Database Design
 
-1. Fork or branch from `main`.
-2. Keep changes focused and preserve existing TypeScript strictness (no `any`, `@ts-ignore`, or unverified mocks).
-3. Never commit `.env` files, API keys, or credentials.
-4. Run `npm run typecheck`, `npm run test`, and `npm run build` in the affected folder(s) before opening a pull request.
+CareerOS uses **MongoDB Atlas** with **Mongoose 9**. Key RepoLens & core relationships:
+
+```mermaid
+erDiagram
+  USER ||--o{ REPO_ANALYSIS : owns
+  USER ||--o{ REPO_JOB : starts
+  USER ||--o{ DEFENCE_ATTEMPT : submits
+  USER ||--o{ SPEAK_SESSION : practices
+  REPO_ANALYSIS ||--o{ DEFENCE_ATTEMPT : evaluates
+  REPO_ANALYSIS ||--o| REPO_JOB : produced_by
+  REPO_CHUNK_CACHE {
+    string contentHash UK
+    string summary
+    date createdAt
+  }
+```
+
+- **`repolens_analyses`** (`RepoAnalysisModel`): unique index on `{ userId, owner, repo, commitSha, language, analyzerVersion }` (prevents stale cache reuse after analyser upgrades). Stores `facts` (including `directoryTree`), `summary`, `modules`, `slides`, `slidesV2`, `questions`, `digestText`, `mermaidDiagram`, `overview`, and `architectureDiagram`.
+- **`repolens_chunk_cache`** (`RepoChunkCacheModel`): 14-day TTL cache keyed by versioned SHA-256 content hash.
+- **`repolens_jobs`** (`RepoJobModel`): 24-hour TTL background job tracker (`queued | running | completed | failed | cancelled`).
+- **`repolens_defences`** (`DefenceAttemptModel`): voice/text defence attempts (no raw audio stored), verdicts, and `sarvam-prism` scores.
 
 ---
 
-## 19. Team & Acknowledgements
+## 13. Testing & Quality Assurance
 
-- Built for the **Sarvam AI Year-End Hackathon 2026** (*Learn a New Skill* track).
-- Repository: [github.com/justsamridhi/CareerOS](https://github.com/justsamridhi/CareerOS)
-- Official Sarvam AI documentation: [docs.sarvam.ai](https://docs.sarvam.ai/)
-- **Deployment status:** Not yet deployed (Vercel & Render planned).
-- **Local verification:** Run `npm run typecheck`, `npm run test`, and `npm run build` in both `backend/` and `frontend/`.
+Run the full suite locally:
+
+- **Backend:** `cd backend && npm run typecheck && npm run test && npm run build`
+  - Uses **Vitest** + **Supertest** (`backend/tests/`), including `health.test.ts`, `productionReadiness.test.ts`, `repolens.test.ts`, `repolensOverview.test.ts`, `repolensArchitecture.test.ts`, `repolensGraphV2.test.ts`, and `repolensSlidesV2.test.ts`.
+- **Frontend:** `cd frontend && npm run typecheck && npm run test && npm run build`
+  - Uses **Vitest** + **Testing Library** + **jsdom**, including `App.test.tsx`, `RepoLensOverview.test.tsx`, and unmocked lazy-load tests in `RepoArchitectureLazy.test.tsx`.
+- **Combined (Windows):** `.\verify.ps1` writes all outputs and exit codes to `verify.log`.
 
 ---
 
-## 20. License
+## 14. Deployment Guide
 
-No `LICENSE` file has been added to this repository yet. Confirm the preferred open-source license (e.g., MIT) before public distribution.
+CareerOS is configured for a **strictly free Render Blueprint** deployment using [render.yaml](file:///E:/CareerOS/render.yaml):
+
+- **Backend (`careeros-backend`):** Render Web Service (`runtime: node`, `plan: free`, `rootDir: backend`, `buildCommand: npm ci --include=dev && npm run build`, `startCommand: npm start`, `healthCheckPath: /api/v1/health`).
+- **Frontend (`careeros-frontend`):** Render Static Site (`runtime: static`, `rootDir: frontend`, `buildCommand: npm ci --include=dev && npm run build`, `staticPublishPath: dist`, `VITE_API_BASE_URL: ""`).
+- **Same-origin routing:** `/api/*` rewrites to the exact Render backend hostname, followed by `/*` → `/index.html` SPA fallback.
+
+Live frontend: **https://careeros-frontend-ky2a.onrender.com**
+
+See [docs/RENDER_DEPLOYMENT.md](file:///E:/CareerOS/docs/RENDER_DEPLOYMENT.md) for the complete setup checklist, MongoDB Atlas index check, manual `sync: false` secrets, smoke tests, and rollback instructions.
+
+> *Note:* Render free web services spin down after inactivity, so the first request after idle takes a few seconds to wake up.
+
+---
+
+## 15. Security & Best Practices
+
+**Implemented:**
+- Passwords hashed with `bcrypt` (12 salt rounds).
+- HS256 JWT stored in `httpOnly`, `SameSite=Lax` cookies (`secure: true` in production) with `tokenVersion` revocation on logout.
+- `csrfOriginCheck` middleware validates `Origin` against exact `CLIENT_ORIGIN` on state-changing requests.
+- `helmet` security headers, exact-origin `cors` with `credentials: true`, and `express-rate-limit` (IPv6-safe `ipKeyGenerator`).
+- **Endpoint-scoped JSON body limits:** global limit stays at **`1mb`**, with larger parsers scoped strictly before the global parser on:
+  - `POST /api/v1/repolens/analyses/:id/answer` (`4mb`)
+  - `POST /api/v1/repolens/analyses/:id/pitch-feedback` (`4mb`)
+  - `POST /api/v1/speakflow/sessions/:id/transcribe` (`12mb`)
+- Production env validation fails fast if `MONGODB_URI`, `JWT_SECRET` (≥32 chars), or `COOKIE_SECRET` (≥32 chars) is missing.
+- RepoLens never executes analysed repository code, skips secret files during ingestion, wraps repo content in `<untrusted_data>` delimiters against prompt injection, and masks sensitive values in Code Digest previews.
+- Safe production 500 logging (error name, method, path, timestamp — never bodies, headers, keys, or tokens).
+
+**Known limitations:**
+- RepoLens background jobs run in-process (no Redis/BullMQ queue).
+- Rate limiting is in-memory per instance.
+- `TRUST_PROXY_HOPS` defaults to `1` and should be verified against the live Render rewrite proxy chain.
+
+---
+
+## 16. Roadmap & Status
+
+- **Completed:** Authentication & onboarding, Career Explorer & Role Match, Job Simulator integration, Live Opportunities & Easy Apply prep, SpeakFlow Rehearse & AI Debate, RepoLens end-to-end (Overview, Explore, Health, Pitch practice, Architecture `Layered`/`Directories`/`Files`, Code Digest, Slides V2/V3 branded PDF/PNG/JSON, Voice Interview), Render Blueprint (`render.yaml`).
+- **Optional / Requires external keys:** LiveKit Live Rooms, `GITHUB_TOKEN` higher rate limits, n8n workflow webhooks.
+- **Planned / Future:** AI Companion, Career Vault, native `.pptx` slide export (`pptxgenjs`), dynamic follow-up interview questions via `sarvam-105b-conversations`, Redis/BullMQ queue if scaling to multiple backend instances.
+
+---
+
+## 17. Contributing
+
+1. Fork the repository: `https://github.com/justsamridhi/CareerOS`.
+2. Create a feature branch: `git checkout -b feat/your-feature`.
+3. Keep changes focused and never commit `.env` files, credentials, or logs.
+4. Run `npm run typecheck`, `npm run test`, and `npm run build` in both `backend/` and `frontend/`.
+5. Open a Pull Request describing what changed and how you verified it.
+
+---
+
+## 18. License & Acknowledgements
+
+- **License:** No `LICENSE` file is currently present in this repository. All rights remain with the repository owner until a license is added.
+- **Acknowledgements:** Built with **Sarvam AI** (`sarvam-105b`, `sarvam-105b-conversations`, `embeddinggemma-2`, `sarvam-prism`, `sarvam-translate:v1`, `saaras:v4`, `bulbul:v3`, `bulbul:v4-flash`), **MongoDB Atlas**, **Render**, **React**, **Vite**, **React Flow (`@xyflow/react`)**, **ELK (`elkjs`)**, and **LiveKit**.
