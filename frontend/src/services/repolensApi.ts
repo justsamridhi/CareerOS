@@ -12,6 +12,64 @@ export interface RepoSkipReportDto {
   overBudget: number;
 }
 
+export interface RepoEdgeProofDto {
+  fromModule: string;
+  toModule: string;
+  fromFile: string;
+  fromLine: number;
+  toFile: string;
+  kind: "import" | "api";
+  label: string;
+}
+
+export interface RepoFlowChainDto {
+  from: string;
+  fromLine?: number;
+  url: string;
+  to: string;
+  toLine?: number;
+  model: string | null;
+}
+
+export interface RepoUserFeatureDto {
+  id: string;
+  name: string;
+  summary: string;
+  howItWorks: string;
+  keyFiles: string[];
+  routes: string[];
+  models: string[];
+}
+
+export interface RepoOverviewDto {
+  whatItDoes: string;
+  whoItIsFor: string;
+  inferredNote: string | null;
+  pitch30s: string;
+  pitch2m: string;
+  startHere: Array<{ file: string; reason: string }>;
+  health: Array<{
+    id: string;
+    label: string;
+    status: "pass" | "warn" | "info";
+    evidence: string;
+    fix: string;
+  }>;
+  stackGrouped: Array<{
+    category: "Frontend" | "Backend" | "Database" | "AI" | "Testing";
+    items: Array<{ name: string; file: string }>;
+  }>;
+  folderTree: Array<{ path: string; files: number }>;
+  userFeatures?: RepoUserFeatureDto[];
+}
+
+export interface PitchFeedbackDto {
+  transcript: string;
+  coveredPoints: string[];
+  missedPoints: string[];
+  tip: string;
+}
+
 export interface RepoFactsDto {
   fileCount: number;
   languages: Array<{ name: string; files: number }>;
@@ -20,12 +78,39 @@ export interface RepoFactsDto {
   routes: string[];
   models: Array<{ name: string; file: string; kind: string }>;
   calls: string[];
+  flowChains?: RepoFlowChainDto[];
   graph: {
     nodes: Array<{ id: string; files: number }>;
     edges: Array<{ from: string; to: string; count: number }>;
   };
+  edgeProofs?: RepoEdgeProofDto[];
+  features?: Array<{ id: string; files: string[]; fileCount: number }>;
+  mounts?: Array<{
+    prefix: string;
+    routerSymbol: string;
+    routerFile: string | null;
+    mountFile: string;
+    mountLine: number;
+  }>;
   keyFiles: string[];
   approxTokens: number;
+  skipReport: RepoSkipReportDto;
+  omittedChunks?: Array<{
+    id: string;
+    feature: string;
+    files: string[];
+    approxTokens: number;
+    reason: "max_chunks" | "max_tokens";
+  }>;
+}
+
+export interface RepoEstimateDto {
+  fullName: string;
+  totalFiles: number;
+  selectedFiles: number;
+  estimatedChunks: number;
+  estimatedTokens: number;
+  estimatedAiCalls: number;
   skipReport: RepoSkipReportDto;
 }
 
@@ -40,6 +125,100 @@ export interface RepoAnalysisSummaryDto {
   createdAt: string;
 }
 
+export type ArchGroupIdDto =
+  | "people"
+  | "experience"
+  | "api"
+  | "intelligence"
+  | "data"
+  | "other";
+
+export type RelationTypeDto =
+  | "IMPORTS"
+  | "CALLS"
+  | "USES_SERVICE"
+  | "READS_FROM"
+  | "WRITES_TO"
+  | "ROUTES_TO"
+  | "CONNECTS_TO";
+
+export interface DirectoryFileNodeDto {
+  id: string;
+  name: string;
+  path: string;
+  size: number;
+  language: string | null;
+  inDegree: number;
+  outDegree: number;
+}
+
+export interface DirectoryNodeDto {
+  id: string;
+  name: string;
+  path: string;
+  fileCount: number;
+  totalSize: number;
+  inDegree: number;
+  outDegree: number;
+  languages: Record<string, number>;
+  folders: DirectoryNodeDto[];
+  files: DirectoryFileNodeDto[];
+}
+
+export interface TypedDependencyEdgeDto {
+  id: string;
+  from: string;
+  to: string;
+  type: RelationTypeDto;
+  label: string;
+  verified: boolean;
+  evidence: string;
+}
+
+export interface RepoArchitectureDiagramDto {
+  source: "ai_validated" | "fallback";
+  notice: string | null;
+  groups: Array<{ id: ArchGroupIdDto; label: string }>;
+  nodes: Array<{
+    id: string;
+    group: ArchGroupIdDto;
+    name: string;
+    file: string;
+    description?: string;
+    isActor?: boolean;
+    confidence?: "high" | "medium" | "low";
+  }>;
+  edges: Array<{
+    id?: string;
+    from: string;
+    to: string;
+    verb: string;
+    relationType?: RelationTypeDto;
+    inferred?: boolean;
+    proof?: string;
+    verbVerified?: boolean;
+  }>;
+}
+
+export type SlideVisualDto =
+  | { kind: "metrics"; items: Array<{ label: string; value: string }> }
+  | { kind: "layers"; groups: Array<{ label: string; count: number }> }
+  | { kind: "stack_groups"; groups: Array<{ category: string; items: string[] }> }
+  | { kind: "workflow"; steps: Array<{ label: string; detail: string }> }
+  | { kind: "folders"; items: Array<{ path: string; files: number }> };
+
+export interface SlideV2Dto {
+  id: string;
+  section: string;
+  title: string;
+  subtitle?: string;
+  layout: "hero" | "problem" | "architecture" | "stack" | "structure";
+  bullets: string[];
+  speakerNotes: string;
+  visual?: SlideVisualDto;
+  evidence: string[];
+}
+
 export interface RepoAnalysisDetailDto {
   id: string;
   repoUrl: string;
@@ -48,15 +227,19 @@ export interface RepoAnalysisDetailDto {
   fullName: string;
   commitSha: string;
   language: string;
+  analyzerVersion?: string;
   truncated: boolean;
   filesRead: number;
   facts: RepoFactsDto;
   summary: string;
   modules: Array<{ name: string; role: string }>;
   slides: Array<{ title: string; bullets: string[] }>;
+  slidesV2?: SlideV2Dto[] | null;
   questions: string[];
   digestText: string;
   mermaidDiagram: string;
+  overview?: RepoOverviewDto | null;
+  architectureDiagram?: RepoArchitectureDiagramDto | null;
   createdAt: string;
 }
 
@@ -93,7 +276,7 @@ const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
 async function request<T>(
   path: string,
-  options: { method?: "GET" | "POST" | "DELETE"; body?: unknown } = {},
+  options: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = {},
 ): Promise<ApiResult<T>> {
   let response: Response;
   try {
@@ -139,7 +322,20 @@ async function request<T>(
 }
 
 export const repolensApi = {
-  startAnalyze(url: string, language: RepoLensLanguage) {
+  estimateAnalyze(url: string, language: RepoLensLanguage, maxChunks?: number, maxTokens?: number) {
+    return request<RepoEstimateDto>("/api/v1/repolens/estimate", {
+      method: "POST",
+      body: { url, language, maxChunks, maxTokens },
+    });
+  },
+
+  startAnalyze(
+    url: string,
+    language: RepoLensLanguage,
+    maxChunks?: number,
+    maxTokens?: number,
+    forceReanalyze?: boolean,
+  ) {
     return request<{
       jobId: string;
       status: RepoJobDto["status"];
@@ -147,7 +343,7 @@ export const repolensApi = {
       stageLabel: string;
     }>("/api/v1/repolens/analyze", {
       method: "POST",
-      body: { url, language },
+      body: { url, language, maxChunks, maxTokens, forceReanalyze },
     });
   },
 
@@ -192,6 +388,66 @@ export const repolensApi = {
     return request<{ attempt: DefenceAttemptDto }>(
       `/api/v1/repolens/analyses/${encodeURIComponent(analysisId)}/answer`,
       { method: "POST", body: input },
+    );
+  },
+
+  generatePitch(analysisId: string, force = false) {
+    return request<{ overview: RepoOverviewDto }>(
+      `/api/v1/repolens/analyses/${encodeURIComponent(analysisId)}/pitch`,
+      { method: "POST", body: { force } },
+    );
+  },
+
+  savePitch(analysisId: string, input: { pitch30s?: string; pitch2m?: string }) {
+    return request<{ overview: RepoOverviewDto }>(
+      `/api/v1/repolens/analyses/${encodeURIComponent(analysisId)}/pitch`,
+      { method: "PATCH", body: input },
+    );
+  },
+
+  submitPitchFeedback(
+    analysisId: string,
+    input: {
+      mode: "30s" | "2m";
+      audioBase64?: string;
+      mimeType?: string;
+      transcript?: string;
+    },
+  ) {
+    return request<PitchFeedbackDto>(
+      `/api/v1/repolens/analyses/${encodeURIComponent(analysisId)}/pitch-feedback`,
+      { method: "POST", body: input },
+    );
+  },
+
+  generateArchitecture(analysisId: string, force = false) {
+    return request<{
+      architecture: RepoArchitectureDiagramDto;
+      mermaidLayered?: string;
+      mermaidDirectories?: string;
+      directoryTree?: DirectoryNodeDto | null;
+      typedEdges?: TypedDependencyEdgeDto[];
+    }>(
+      `/api/v1/repolens/analyses/${encodeURIComponent(analysisId)}/architecture`,
+      { method: "POST", body: { force } },
+    );
+  },
+
+  generateUserFeatures(analysisId: string, force = false) {
+    return request<{ userFeatures: RepoUserFeatureDto[] }>(
+      `/api/v1/repolens/analyses/${encodeURIComponent(analysisId)}/features`,
+      { method: "POST", body: { force } },
+    );
+  },
+
+  generateSlidesV2(analysisId: string, force = false) {
+    return request<{
+      slidesV2: SlideV2Dto[];
+      archetype?: string;
+      source: "cached" | "ai_enriched" | "deterministic_fallback";
+    }>(
+      `/api/v1/repolens/analyses/${encodeURIComponent(analysisId)}/slides`,
+      { method: "POST", body: { force } },
     );
   },
 };

@@ -1,7 +1,11 @@
+import { filterGroundedModules } from "../../services/aiOutput.js";
 import {
+  ANALYZER_VERSION,
   analyzeRepo,
   chunkFilesByFolder,
   estimateTokens,
+  selectFeatureChunksWithBudget,
+  type ChunkBudgetLimits,
   type RepoFacts,
 } from "./repolens.analyze.js";
 import { hashContent, loadRepoContents, loadRepoTree } from "./repolens.github.js";
@@ -11,7 +15,17 @@ import {
   RepoJobModel,
 } from "./repolens.models.js";
 import {
-  scoreFileImportanceWithPrism,
+  buildCompleteDirectoryTree,
+  type DirectoryNode,
+} from "./repolens.graph.js";
+import { buildDirectoryMermaid } from "./repolens.mermaid.js";
+import {
+  buildFolderTreePreview,
+  buildGroupedStack,
+  buildProjectHealth,
+  buildStartHereFiles,
+} from "./repolens.overview.js";
+import {
   summarizeChunkWithSarvam,
   synthesizeRepoStoryWithSarvam,
   translateRepoText,
@@ -76,7 +90,11 @@ export function buildRepoDigest(
  * Runs the map-reduce RepoLens analysis as a background job with progress updates,
  * SHA-256 chunk caching, and chunk retries.
  */
-export async function runRepoAnalysisJob(jobId: string): Promise<void> {
+export async function runRepoAnalysisJob(
+  jobId: string,
+  budget: ChunkBudgetLimits = {},
+  options: { forceReanalyze?: boolean } = {},
+): Promise<void> {
   const job = await RepoJobModel.findById(jobId).exec();
   if (!job) return;
 
@@ -91,79 +109,117 @@ export async function runRepoAnalysisJob(jobId: string): Promise<void> {
     const tree = await loadRepoTree(job.owner, job.repo);
     const fullName = `${job.owner}/${job.repo}`.toLowerCase();
 
-    // Reuse cached analysis if the exact same user, owner, repo, commitSha, and language exist.
-    const existing = await RepoAnalysisModel.findOne({
-      userId: job.userId,
-      owner: job.owner.toLowerCase(),
-      repo: job.repo.toLowerCase(),
-      commitSha: tree.sha,
-      language: job.language,
-    }).exec();
-
-    if (existing) {
-      await RepoJobModel.findByIdAndUpdate(jobId, {
-        $set: {
-          status: "completed",
-          progressPercent: 100,
-          stageLabel: "Loaded cached analysis",
-          analysisId: existing._id,
-        },
+    // Reuse cached analysis ONLY if user, owner, repo, commitSha, language, AND analyzerVersion match
+    // (unless forceReanalyze is requested).
+    if (!options.forceReanalyze) {
+      const existing = await RepoAnalysisModel.findOne({
+        userId: job.userId,
+        owner: job.owner.toLowerCase(),
+        repo: job.repo.toLowerCase(),
+        commitSha: tree.sha,
+        language: job.language,
+        analyzerVersion: ANALYZER_VERSION,
       }).exec();
-      return;
+
+      if (existing) {
+        await RepoJobModel.findByIdAndUpdate(jobId, {
+          $set: {
+            status: "completed",
+            progressPercent: 100,
+            stageLabel: "Loaded cached analysis",
+            analysisId: existing._id,
+          },
+        }).exec();
+        return;
+      }
     }
 
     await updateJob(25, "Ranking and downloading important files…");
-    void scoreFileImportanceWithPrism(
-      fullName,
-      tree.files.map((f) => f.path),
-    );
     const loaded = await loadRepoContents(job.owner, job.repo, tree.sha, tree.files, {
       onProgress: (done, total) => {
         const pct = 25 + Math.round((done / Math.max(1, total)) * 25);
         void RepoJobModel.findByIdAndUpdate(jobId, {
           $set: { progressPercent: pct, stageLabel: `Reading files (${done}/${total})…` },
-        }).exec();
+        })
+          .exec()
+          .catch(() => {
+            // Non-fatal progress tick failure; never crash the backend.
+          });
       },
     });
 
+    // Yield to the event loop so polling and other API requests stay responsive.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await updateJob(52, "Analysing repository structure…");
+    const analyzeStart = Date.now();
     const facts = analyzeRepo(tree.files, loaded.contents);
+    console.info("[repolens] static analysis complete", {
+      jobId,
+      filesRead: Object.keys(loaded.contents).length,
+      ms: Date.now() - analyzeStart,
+    });
     if (!facts.fileCount || Object.keys(loaded.contents).length === 0) {
       throw new Error("No readable code files found in this repository.");
     }
 
-    // Map phase: summarize folder chunks with SHA-256 content-hash caching
-    await updateJob(55, "Summarising code chunks…");
-    const chunks = chunkFilesByFolder(loaded.contents, 3200);
-    const folderNotes = new Map<string, string[]>();
+    // Map phase: select chunks within configurable chunk/token budgets while guaranteeing
+    // every feature gets at least one chunk, and track everything left out.
+    await updateJob(55, "Summarising features…");
+    const allChunks = chunkFilesByFolder(loaded.contents, 3200);
+    const { selected: chunks, omitted: omittedChunks } = selectFeatureChunksWithBudget(
+      allChunks,
+      budget,
+    );
+    facts.omittedChunks = omittedChunks;
+    const featureNotes = new Map<string, string[]>();
+    const CONCURRENCY = 3;
+    let completedChunks = 0;
 
-    for (let i = 0; i < Math.min(chunks.length, 16); i++) {
-      const ch = chunks[i]!;
-      const cHash = hashContent(ch.content);
-      const cached = await RepoChunkCacheModel.findOne({ contentHash: cHash }).lean().exec();
-      let summary = cached?.summary ?? null;
-
-      if (!summary) {
-        summary = await summarizeChunkWithSarvam(ch.id, ch.content);
-        if (summary) {
-          await RepoChunkCacheModel.findOneAndUpdate(
-            { contentHash: cHash },
-            { $setOnInsert: { contentHash: cHash, summary } },
-            { upsert: true },
-          ).exec();
-        }
+    for (let i = 0; i < chunks.length; i += CONCURRENCY) {
+      const latestJob = await RepoJobModel.findById(jobId).select({ status: 1 }).lean().exec();
+      if (latestJob?.status === "cancelled") {
+        console.info("[repolens] job cancelled by user", { jobId });
+        return;
       }
 
-      if (summary) {
-        const list = folderNotes.get(ch.folder) ?? [];
-        list.push(summary);
-        folderNotes.set(ch.folder, list);
-      }
-      const pct = 55 + Math.round(((i + 1) / Math.max(1, Math.min(chunks.length, 16))) * 20);
-      await updateJob(pct, `Summarising folder ${ch.folder}…`);
+      const batch = chunks.slice(i, i + CONCURRENCY);
+      await Promise.all(
+        batch.map(async (ch) => {
+          const cHash = hashContent(`${ANALYZER_VERSION}:${ch.content}`);
+          const cached = options.forceReanalyze
+            ? null
+            : await RepoChunkCacheModel.findOne({ contentHash: cHash }).lean().exec();
+          let summary = cached?.summary ?? null;
+
+          if (!summary) {
+            summary = await summarizeChunkWithSarvam(ch.id, ch.content);
+            if (summary) {
+              await RepoChunkCacheModel.findOneAndUpdate(
+                { contentHash: cHash },
+                { $setOnInsert: { contentHash: cHash, summary } },
+                { upsert: true },
+              ).exec();
+            }
+          }
+
+          if (summary) {
+            const list = featureNotes.get(ch.feature) ?? [];
+            list.push(summary);
+            featureNotes.set(ch.feature, list);
+          }
+        }),
+      );
+
+      completedChunks += batch.length;
+      const pct = 55 + Math.round((completedChunks / Math.max(1, chunks.length)) * 24);
+      await updateJob(
+        pct,
+        `Summarising features (${completedChunks}/${chunks.length})…`,
+      );
     }
 
-    const folderSummariesText = [...folderNotes.entries()]
-      .map(([folder, notes]) => `Folder ${folder}: ${notes.join(" ")}`)
+    const folderSummariesText = [...featureNotes.entries()]
+      .map(([feature, notes]) => `Feature ${feature}: ${notes.join(" ")}`)
       .join("\n");
 
     await updateJob(80, "Generating architecture explanation, slides & questions…");
@@ -179,30 +235,78 @@ export async function runRepoAnalysisJob(jobId: string): Promise<void> {
     }
 
     await updateJob(92, "Translating summary & interview questions…");
-    const [summary, ...questions] = await Promise.all(
+    const translatedResults = await Promise.all(
       [storyRes.story.summary, ...storyRes.story.questions.slice(0, 3)].map((t) =>
         translateRepoText(t, job.language),
       ),
     );
+    const anyFallback = translatedResults.some((r) => !r.translated);
+    if (anyFallback) {
+      console.warn("[repolens] one or more translations fell back to original English text", {
+        language: job.language,
+      });
+    }
+    const [summaryRes, ...questionResList] = translatedResults;
+    const summary = summaryRes?.text ?? storyRes.story.summary;
+    const questions = questionResList.map((r) => r.text);
 
-    const analysis = await RepoAnalysisModel.create({
+    // Keep only module explanations grounded in actual static-analysis graph nodes or key files.
+    const groundedModules = filterGroundedModules(
+      storyRes.story.modules.slice(0, 8),
+      facts.graph.nodes.map((n) => n.id),
+      facts.keyFiles,
+    );
+
+    // Build the COMPLETE nested directory tree (never truncated to 24 nodes).
+    const directoryTree: DirectoryNode = buildCompleteDirectoryTree(tree.files, facts);
+    (facts as RepoFacts & { directoryTree?: DirectoryNode }).directoryTree = directoryTree;
+
+    const overview = {
+      whatItDoes: summary,
+      whoItIsFor: tree.description?.trim()
+        ? `Users or developers working with: ${tree.description.trim().slice(0, 180)}`
+        : "Developers and reviewers exploring this codebase.",
+      inferredNote: tree.description?.trim()
+        ? "Inferred from repository description and analysed code."
+        : "Inferred from analysed code structure (no audience explicitly stated in README).",
+      pitch30s: "",
+      pitch2m: "",
+      startHere: buildStartHereFiles(facts, tree.files),
+      health: buildProjectHealth(tree.files, loaded.contents),
+      stackGrouped: buildGroupedStack(loaded.contents),
+      folderTree: buildFolderTreePreview(tree.files),
+    };
+
+    const filter = {
       userId: job.userId,
-      repoUrl: job.repoUrl,
       owner: job.owner.toLowerCase(),
       repo: job.repo.toLowerCase(),
-      fullName,
       commitSha: tree.sha,
       language: job.language,
-      truncated: tree.truncated,
-      filesRead: Object.keys(loaded.contents).length,
-      facts,
-      summary,
-      modules: storyRes.story.modules.slice(0, 8),
-      slides: storyRes.story.slides.slice(0, 5),
-      questions,
-      digestText: buildRepoDigest(fullName, loaded.contents),
-      mermaidDiagram: buildValidatedMermaidDiagram(facts),
-    });
+      analyzerVersion: ANALYZER_VERSION,
+    };
+
+    const analysis = await RepoAnalysisModel.findOneAndUpdate(
+      filter,
+      {
+        $set: {
+          ...filter,
+          repoUrl: job.repoUrl,
+          fullName,
+          truncated: tree.truncated,
+          filesRead: Object.keys(loaded.contents).length,
+          facts,
+          summary,
+          modules: groundedModules,
+          slides: storyRes.story.slides.slice(0, 5),
+          questions,
+          digestText: buildRepoDigest(fullName, loaded.contents),
+          mermaidDiagram: buildDirectoryMermaid(directoryTree, facts) || buildValidatedMermaidDiagram(facts),
+          overview,
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).exec();
 
     await RepoJobModel.findByIdAndUpdate(jobId, {
       $set: {

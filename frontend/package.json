@@ -18,6 +18,8 @@
   "dependencies": {
     "@hookform/resolvers": "^7.0.27",
     "@livekit/components-react": "^2.9.26",
+    "@xyflow/react": "^13.1.0",
+    "elkjs": "^0.12.2",
     "livekit-client": "^2.26.3",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",

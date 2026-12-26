@@ -1,32 +1,40 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
+  Activity,
+  Compass,
   Copy,
-  Download,
-  FileCode2,
   GitBranch,
   History,
   Loader2,
   Mic,
   Network,
   Presentation,
-  Printer,
   Square,
   Trash2,
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { RepoLensDigestView } from "./repolens/RepoLensDigestView";
+import { RepoLensErrorBoundary } from "./repolens/RepoLensErrorBoundary";
+import { RepoLensExploreView } from "./repolens/RepoLensExploreView";
+import { RepoLensHeader } from "./repolens/RepoLensHeader";
+import { RepoLensHealthView } from "./repolens/RepoLensHealthView";
+import { RepoLensOverview } from "./repolens/RepoLensOverview";
+import { RepoLensSlidesView } from "./repolens/RepoLensSlidesView";
 import {
   repolensApi,
   type DefenceAttemptDto,
   type RepoAnalysisDetailDto,
   type RepoAnalysisSummaryDto,
+  type RepoEstimateDto,
   type RepoJobDto,
   type RepoLensLanguage,
+  type RepoOverviewDto,
 } from "../../services/repolensApi";
 
-type LensTab = "overview" | "graph" | "diagram" | "digest" | "slides" | "interview";
+const RepoArchitectureView = lazy(() => import("./RepoArchitectureView"));
+
+type LensTab = "overview" | "explore" | "health" | "architecture" | "digest" | "slides" | "interview";
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -49,14 +57,15 @@ export function RepoLensPanel() {
   // Job polling state
   const [job, setJob] = useState<RepoJobDto | null>(null);
   const [starting, setStarting] = useState(false);
+  const [estimate, setEstimate] = useState<RepoEstimateDto | null>(null);
+  const [estimating, setEstimating] = useState(false);
 
   // Data state
   const [history, setHistory] = useState<RepoAnalysisSummaryDto[]>([]);
   const [analysis, setAnalysis] = useState<RepoAnalysisDetailDto | null>(null);
   const [attempts, setAttempts] = useState<DefenceAttemptDto[]>([]);
   const [tab, setTab] = useState<LensTab>("overview");
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [slideIdx, setSlideIdx] = useState(0);
+  const [diagramSearch, setDiagramSearch] = useState("");
 
   // Interview state
   const [qIdx, setQIdx] = useState(0);
@@ -113,8 +122,6 @@ export function RepoLensPanel() {
     }
     setAnalysis(res.data.analysis);
     setAttempts(res.data.attempts);
-    setSelectedNodeId(res.data.analysis.facts.graph.nodes[0]?.id ?? null);
-    setSlideIdx(0);
     setQIdx(0);
     setTab("overview");
   }, []);
@@ -146,17 +153,38 @@ export function RepoLensPanel() {
     [loadHistory, openAnalysis, stopPolling],
   );
 
-  const handleAnalyze = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleEstimate = async () => {
+    if (estimating || !url.trim()) {
+      setError("Paste a public GitHub repository URL.");
+      return;
+    }
+    setError(null);
+    setEstimating(true);
+    const res = await repolensApi.estimateAnalyze(url.trim(), language);
+    setEstimating(false);
+    if (!res.ok) {
+      setError(res.message);
+      return;
+    }
+    setEstimate(res.data);
+  };
+
+  const runAnalyzeRequest = async (targetUrl: string, targetLang: RepoLensLanguage, forceReanalyze = false) => {
     if (starting) return;
     setError(null);
     setNotice(null);
-    if (!url.trim()) {
+    if (!targetUrl.trim()) {
       setError("Paste a public GitHub repository URL.");
       return;
     }
     setStarting(true);
-    const res = await repolensApi.startAnalyze(url.trim(), language);
+    const res = await repolensApi.startAnalyze(
+      targetUrl.trim(),
+      targetLang,
+      undefined,
+      undefined,
+      forceReanalyze,
+    );
     setStarting(false);
     if (!res.ok) {
       setError(res.message);
@@ -171,6 +199,57 @@ export function RepoLensPanel() {
       errorMessage: null,
     });
     pollJob(res.data.jobId);
+  };
+
+  const handleAnalyze = async (e: FormEvent) => {
+    e.preventDefault();
+    await runAnalyzeRequest(url, language, false);
+  };
+
+  const handleReanalyze = () => {
+    if (!analysis) return;
+    const lang: RepoLensLanguage = analysis.language === "hi-IN" ? "hi-IN" : "en-IN";
+    setUrl(analysis.repoUrl);
+    setLanguage(lang);
+    void runAnalyzeRequest(analysis.repoUrl, lang, true);
+  };
+
+  const downloadReport = () => {
+    if (!analysis) return;
+    const lines = [
+      `# RepoLens Report: ${analysis.fullName}`,
+      `- Commit: ${analysis.commitSha}`,
+      `- Language: ${analysis.language}`,
+      `- Files analysed: ${analysis.filesRead}`,
+      `- API routes: ${analysis.facts.routes.length}`,
+      `- Database models: ${analysis.facts.models.length}`,
+      "",
+      "## Summary",
+      analysis.summary,
+      "",
+      "## Tech Stack",
+      analysis.facts.stack.join(", ") || "Not detected",
+      "",
+      "## Modules",
+      ...analysis.modules.map((m) => `- **${m.name}**: ${m.role}`),
+      "",
+      "## Start Here",
+      ...(analysis.overview?.startHere ?? []).map((s, i) => `${i + 1}. \`${s.file}\` — ${s.reason}`),
+      "",
+      "## Project Health",
+      ...(analysis.overview?.health ?? []).map((h) => `- [${h.status.toUpperCase()}] ${h.label}: ${h.evidence} (Fix: ${h.fix})`),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = `${analysis.repo}-repolens-report.md`;
+    a.click();
+    URL.revokeObjectURL(href);
+  };
+
+  const handleOverviewUpdated = (overview: RepoOverviewDto) => {
+    setAnalysis((prev) => (prev ? { ...prev, overview } : prev));
   };
 
   const handleDelete = async (id: string) => {
@@ -289,61 +368,91 @@ export function RepoLensPanel() {
     }
   };
 
-  const selectedNode = analysis?.facts.graph.nodes.find((n) => n.id === selectedNodeId) ?? null;
-  const nodeEdges = analysis
-    ? analysis.facts.graph.edges.filter(
-        (e) => e.from === selectedNodeId || e.to === selectedNodeId,
-      )
-    : [];
-  const currentSlide = analysis?.slides[slideIdx] ?? null;
   const currentQuestion = analysis?.questions[qIdx] ?? null;
 
   return (
     <div className="space-y-6">
-      {/* Input Bar */}
+      {/* Input Bar (shrinks once a result is loaded) */}
       <form
         onSubmit={handleAnalyze}
-        className="space-y-4 rounded-3xl border border-[#2E6F9E]/20 bg-white/85 p-5 shadow-sm sm:p-6"
+        className={`rounded-3xl border border-[#2E6F9E]/20 bg-white/85 shadow-sm ${
+          analysis ? "space-y-2 p-3 sm:px-4" : "space-y-4 p-5 sm:p-6"
+        }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-xs font-semibold tracking-wider text-[#2E6F9E] uppercase">
-              RepoLens
-            </p>
-            <h2 className="mt-0.5 text-xl font-semibold text-[#0B2545]">
-              Analyse a public GitHub repository
-            </h2>
+        {!analysis && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold tracking-wider text-[#2E6F9E] uppercase">
+                RepoLens
+              </p>
+              <h2 className="mt-0.5 text-xl font-semibold text-[#0B2545]">
+                Analyse a public GitHub repository
+              </h2>
+            </div>
+            <select
+              aria-label="Analysis language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as RepoLensLanguage)}
+              className="rounded-xl border border-[#0B2545]/15 bg-[#FAF6F0]/60 px-3 py-2 text-xs font-medium"
+            >
+              <option value="en-IN">English</option>
+              <option value="hi-IN">Hindi (हिन्दी)</option>
+            </select>
           </div>
-          <select
-            aria-label="Analysis language"
-            value={language}
-            onChange={(e) => setLanguage(e.target.value as RepoLensLanguage)}
-            className="rounded-xl border border-[#0B2545]/15 bg-[#FAF6F0]/60 px-3 py-2 text-xs font-medium"
-          >
-            <option value="en-IN">English</option>
-            <option value="hi-IN">Hindi (हिन्दी)</option>
-          </select>
-        </div>
+        )}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://github.com/owner/repository"
-            className="min-w-[220px] flex-1 rounded-xl border border-[#0B2545]/15 bg-[#FAF6F0]/60 px-4 py-2.5 text-sm focus:border-[#2E6F9E] focus:outline-none"
+            className={`min-w-[200px] flex-1 rounded-xl border border-[#0B2545]/15 bg-[#FAF6F0]/60 focus:border-[#2E6F9E] focus:outline-none ${
+              analysis ? "px-3 py-1.5 text-xs" : "px-4 py-2.5 text-sm"
+            }`}
           />
+          {analysis && (
+            <select
+              aria-label="Analysis language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as RepoLensLanguage)}
+              className="rounded-xl border border-[#0B2545]/15 bg-[#FAF6F0]/60 px-2.5 py-1.5 text-xs font-medium"
+            >
+              <option value="en-IN">English</option>
+              <option value="hi-IN">Hindi</option>
+            </select>
+          )}
+          <button
+            type="button"
+            disabled={estimating || starting}
+            onClick={() => void handleEstimate()}
+            className={`rounded-full border border-[#0B2545]/15 bg-white font-semibold text-[#0B2545] hover:border-[#2E6F9E]/40 disabled:opacity-55 ${
+              analysis ? "px-3 py-1.5 text-[11px]" : "px-4 py-2.5 text-xs"
+            }`}
+          >
+            {estimating ? "Estimating…" : "Estimate AI calls"}
+          </button>
           <button
             type="submit"
             disabled={starting || job?.status === "running" || job?.status === "queued"}
-            className="inline-flex items-center gap-2 rounded-full bg-[#0B2545] px-6 py-2.5 text-sm font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E] disabled:opacity-55"
+            className={`inline-flex items-center gap-2 rounded-full bg-[#0B2545] font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E] disabled:opacity-55 ${
+              analysis ? "px-4 py-1.5 text-xs" : "px-6 py-2.5 text-sm"
+            }`}
           >
             {(starting || job?.status === "running" || job?.status === "queued") && (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
             )}
             <span>Analyse Repo</span>
           </button>
         </div>
+
+        {estimate && (
+          <div className="rounded-2xl border border-[#2E6F9E]/20 bg-[#DCEBF5]/45 px-4 py-2.5 text-xs text-[#0B2545]">
+            <strong>{estimate.fullName}</strong>: {estimate.selectedFiles}/{estimate.totalFiles} files
+            selected · ~{estimate.estimatedTokens.toLocaleString()} tokens ·{" "}
+            <strong>~{estimate.estimatedAiCalls} AI calls</strong> ({estimate.estimatedChunks} chunks).
+          </div>
+        )}
 
         {/* Background Job Progress */}
         {job && (job.status === "queued" || job.status === "running") && (
@@ -376,29 +485,25 @@ export function RepoLensPanel() {
       {/* Active Analysis */}
       {analysis && (
         <div className="space-y-5 rounded-3xl border border-[#2E6F9E]/20 bg-white/90 p-5 shadow-sm sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#0B2545]/10 pb-4">
-            <div>
-              <p className="text-xs font-semibold text-[#2E6F9E] uppercase">
-                {analysis.fullName} · {analysis.commitSha.slice(0, 7)} · {analysis.language}
-              </p>
-              <p className="mt-1 text-sm text-[#1E242B]">{analysis.summary}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleSpeak(analysis.summary)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#DCEBF5] px-3.5 py-1.5 text-xs font-semibold text-[#0B2545]"
-            >
-              <Volume2 className="h-3.5 w-3.5" /> Listen
-            </button>
-          </div>
+          <RepoLensHeader
+            analysis={analysis}
+            reanalyzing={starting || job?.status === "running" || job?.status === "queued"}
+            onReanalyze={handleReanalyze}
+            onExportCode={() => {
+              setTab("digest");
+              downloadDigest();
+            }}
+            onDownloadReport={downloadReport}
+          />
 
           {/* Inner tabs */}
           <div className="flex flex-wrap gap-2">
             {(
               [
                 { id: "overview", label: "Overview", icon: GitBranch },
-                { id: "graph", label: "Graph", icon: Network },
-                { id: "diagram", label: "Mermaid Diagram", icon: FileCode2 },
+                { id: "explore", label: "Explore", icon: Compass },
+                { id: "health", label: "Health", icon: Activity },
+                { id: "architecture", label: "Architecture", icon: Network },
                 { id: "digest", label: "Digest", icon: Copy },
                 { id: "slides", label: "Slides", icon: Presentation },
                 { id: "interview", label: "Interview", icon: Mic },
@@ -424,188 +529,68 @@ export function RepoLensPanel() {
           </div>
 
           {tab === "overview" && (
-            <div className="space-y-4 text-xs">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl bg-[#FAF6F0] p-3">
-                  <p className="text-[#5A6470]">Files read / total</p>
-                  <p className="mt-1 text-lg font-semibold text-[#0B2545]">
-                    {analysis.filesRead} / {analysis.facts.skipReport.totalInTree}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-[#FAF6F0] p-3">
-                  <p className="text-[#5A6470]">Approx tokens</p>
-                  <p className="mt-1 text-lg font-semibold text-[#0B2545]">
-                    {analysis.facts.approxTokens.toLocaleString()}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-[#FAF6F0] p-3">
-                  <p className="text-[#5A6470]">Skipped (secrets / ignored)</p>
-                  <p className="mt-1 text-lg font-semibold text-[#0B2545]">
-                    {analysis.facts.skipReport.secret} / {analysis.facts.skipReport.ignoredDir}
-                  </p>
-                </div>
-              </div>
-
-              {analysis.facts.stack.length > 0 && (
-                <div>
-                  <p className="font-semibold text-[#0B2545] uppercase">Tech stack</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {analysis.facts.stack.map((s) => (
-                      <span key={s} className="rounded-full bg-[#DCEBF5] px-2.5 py-0.5 font-medium text-[#0B2545]">
-                        {s}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {analysis.facts.calls.length > 0 && (
-                <div>
-                  <p className="font-semibold text-[#0B2545] uppercase">Frontend → API → Database flow</p>
-                  <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-[#45515E]">
-                    {analysis.facts.calls.map((c) => (
-                      <li key={c}>• {c}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
+            <RepoLensOverview
+              analysis={analysis}
+              onSeeInDiagram={(q) => {
+                setDiagramSearch(q);
+                setTab("architecture");
+              }}
+            />
           )}
 
-          {tab === "graph" && (
-            <div className="grid gap-4 md:grid-cols-[1fr_1fr]">
-              <div className="flex flex-wrap gap-2">
-                {analysis.facts.graph.nodes.map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => setSelectedNodeId(n.id)}
-                    className={`rounded-2xl border px-3.5 py-2 text-xs font-semibold ${
-                      selectedNodeId === n.id
-                        ? "border-[#2E6F9E] bg-[#DCEBF5] text-[#0B2545]"
-                        : "border-[#0B2545]/12 bg-[#FAF6F0]/60 text-[#45515E]"
-                    }`}
-                  >
-                    {n.id} ({n.files})
-                  </button>
-                ))}
-              </div>
-              {selectedNode && (
-                <div className="space-y-2 rounded-2xl border border-[#0B2545]/10 bg-[#FAF6F0]/60 p-4 text-xs">
-                  <p className="text-sm font-semibold text-[#0B2545]">{selectedNode.id}</p>
-                  <p className="text-[#5A6470]">{selectedNode.files} files in this module.</p>
-                  {nodeEdges.length > 0 ? (
-                    <ul className="space-y-1 font-mono text-[11px] text-[#1E242B]">
-                      {nodeEdges.map((e, i) => (
-                        <li key={i}>
-                          {e.from} → {e.to} ({e.count})
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-[#5A6470]">No cross-module links detected.</p>
-                  )}
-                </div>
-              )}
-            </div>
+          {tab === "explore" && (
+            <RepoLensExploreView
+              analysis={analysis}
+              onSeeInDiagram={(q) => {
+                setDiagramSearch(q);
+                setTab("architecture");
+              }}
+            />
           )}
 
-          {tab === "diagram" && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-[#0B2545]">
-                  Validated Mermaid Architecture Diagram (real edges from code only)
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void copyText(analysis.mermaidDiagram, "Mermaid diagram")}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#0B2545]/15 px-3 py-1 text-xs font-semibold text-[#0B2545]"
-                >
-                  <Copy className="h-3 w-3" /> Copy Mermaid
-                </button>
-              </div>
-              <pre className="overflow-x-auto rounded-2xl border border-[#0B2545]/10 bg-[#0B2545] p-4 font-mono text-xs text-[#DCEBF5]">
-                {analysis.mermaidDiagram}
-              </pre>
-            </div>
+          {tab === "health" && (
+            <RepoLensHealthView
+              analysis={analysis}
+              onOverviewUpdated={handleOverviewUpdated}
+              onSpeak={(text) => void handleSpeak(text)}
+              onStopAudio={stopAudio}
+              voicePlaying={voicePlaying}
+            />
+          )}
+
+          {tab === "architecture" && (
+            <RepoLensErrorBoundary>
+              <Suspense
+                fallback={
+                  <div
+                    aria-label="Loading architecture diagram"
+                    className="h-[460px] w-full animate-pulse rounded-2xl border border-[#0B2545]/10 bg-[#FAF6F0]/80"
+                  />
+                }
+              >
+                <RepoArchitectureView
+                  analysis={analysis}
+                  initialSearch={diagramSearch}
+                  onCopyMermaid={(text) => void copyText(text, "Mermaid diagram")}
+                />
+              </Suspense>
+            </RepoLensErrorBoundary>
           )}
 
           {tab === "digest" && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void copyText(analysis.digestText, "Digest")}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#0B2545] px-4 py-1.5 text-xs font-semibold text-[#FAF6F0]"
-                >
-                  <Copy className="h-3.5 w-3.5" /> Copy digest
-                </button>
-                <button
-                  type="button"
-                  onClick={downloadDigest}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#0B2545]/15 px-4 py-1.5 text-xs font-semibold text-[#0B2545]"
-                >
-                  <Download className="h-3.5 w-3.5" /> Download .txt
-                </button>
-              </div>
-              <pre className="max-h-96 overflow-auto rounded-2xl border border-[#0B2545]/10 bg-[#FAF6F0] p-4 font-mono text-[11px] text-[#1E242B]">
-                {analysis.digestText}
-              </pre>
-            </div>
+            <RepoLensDigestView
+              analysis={analysis}
+              onCopy={(text, label) => void copyText(text, label)}
+            />
           )}
 
-          {tab === "slides" && currentSlide && (
-            <div className="space-y-4">
-              <div className="rounded-3xl border border-[#2E6F9E]/25 bg-gradient-to-br from-[#FAF6F0] to-[#DCEBF5]/50 p-6">
-                <p className="text-xs font-semibold text-[#2E6F9E] uppercase">
-                  Slide {slideIdx + 1} of {analysis.slides.length}
-                </p>
-                <h3 className="mt-1 text-xl font-semibold text-[#0B2545]">{currentSlide.title}</h3>
-                <ul className="mt-3 space-y-2 text-sm text-[#1E242B]">
-                  {currentSlide.bullets.map((b, i) => (
-                    <li key={i}>• {b}</li>
-                  ))}
-                </ul>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={slideIdx === 0}
-                    onClick={() => setSlideIdx((p) => Math.max(0, p - 1))}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#0B2545]/15 px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" /> Back
-                  </button>
-                  <button
-                    type="button"
-                    disabled={slideIdx >= analysis.slides.length - 1}
-                    onClick={() => setSlideIdx((p) => Math.min(analysis.slides.length - 1, p + 1))}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#0B2545]/15 px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
-                  >
-                    Next <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleSpeak(`${currentSlide.title}. ${currentSlide.bullets.join(". ")}`)
-                    }
-                    className="inline-flex items-center gap-1 rounded-full bg-[#2E6F9E] px-3.5 py-1.5 text-xs font-semibold text-white"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" /> Narrate
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#0B2545]/15 px-3.5 py-1.5 text-xs font-semibold text-[#0B2545]"
-                  >
-                    <Printer className="h-3.5 w-3.5" /> Save PDF
-                  </button>
-                </div>
-              </div>
-            </div>
+          {tab === "slides" && (
+            <RepoLensSlidesView
+              analysis={analysis}
+              onSpeak={(text) => void handleSpeak(text)}
+              onStopAudio={stopAudio}
+              voicePlaying={voicePlaying}
+            />
           )}
 
           {tab === "interview" && currentQuestion && (
