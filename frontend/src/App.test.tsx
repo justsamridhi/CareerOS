@@ -392,36 +392,33 @@ describe("CareerOS frontend pages", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Set up my profile" }));
     expect(
-      screen.getByRole("heading", { name: /Already have a profile\? Let AI organize it\./i }),
+      screen.getByRole("heading", { name: /Import your career profile/i }),
     ).toBeInTheDocument();
 
-    const existingPrompt = buildPersonalizedAiPrompt({}, "existing_context");
-    expect(existingPrompt).toMatch(/previous conversations and available memory/i);
-    expect(existingPrompt).toContain('"workExperience"');
-    expect(existingPrompt).toContain('"rolesAndCourses"');
-
-    const interviewPrompt = buildPersonalizedAiPrompt(
-      { careerInterests: ["Healthcare and Medicine"] },
-      "interview",
-    );
-    expect(interviewPrompt).toMatch(/up to 3 concise, relevant questions/i);
-    expect(interviewPrompt).toMatch(/ONE question at a time/i);
-    expect(interviewPrompt).toContain("Healthcare and Medicine");
+    const prompt = buildPersonalizedAiPrompt({ careerInterests: ["Healthcare and Medicine"] });
+    expect(prompt).toMatch(/factual career details/i);
+    expect(prompt).toContain('"workExperience"');
+    expect(prompt).toContain('"rolesAndCourses"');
+    expect(prompt).not.toContain("Healthcare and Medicine");
 
     const deduped = parseImportedProfile(
-      '```json\n{"skills":["SQL","sql","React"],"experienceLevel":"guru"}\n```',
+      '```json\n{"skills":["SQL","sql","React"],"experienceLevel":"beginner"}\n```',
     );
     expect(deduped.ok).toBe(true);
     if (deduped.ok) {
       expect(deduped.data.skills).toEqual(["SQL", "React"]);
-      expect(deduped.data.experienceLevel).toBe("");
-      expect(deduped.invalidExperienceIgnored).toBe(true);
+      expect(deduped.data.experienceLevel).toBe("beginner");
     }
 
-    fireEvent.click(screen.getByRole("tab", { name: /Ask me a few questions/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Generate my AI profile prompt/i }));
-    expect(screen.getByRole("button", { name: /Copy prompt/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Continue without AI/i }));
+    const badLevel = parseImportedProfile('{"skills":["SQL"],"experienceLevel":"guru"}');
+    expect(badLevel.ok).toBe(false);
+    if (!badLevel.ok) {
+      expect(badLevel.error).toMatch(/Invalid experienceLevel value/i);
+    }
+
+    expect(screen.getByRole("button", { name: /Copy Prompt/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Analyze with Sarvam AI/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Continue Without AI/i }));
 
     expect(
       screen.getByRole("heading", { name: /Tell us what interests you\./i }),

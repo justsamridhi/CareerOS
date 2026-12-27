@@ -22,7 +22,6 @@ import { useCareerStore } from "../store/useCareerStore";
 import {
   buildPersonalizedAiPrompt,
   parseImportedProfile,
-  type AiPromptMode,
 } from "../utils/onboardingParser";
 
 type OnboardingStep = "welcome" | "ai" | "details" | "confirm";
@@ -134,7 +133,6 @@ export function OnboardingPage() {
   const [apiError, setApiError] = useState<string | null>(null);
 
   // AI-assisted import state
-  const [aiMode, setAiMode] = useState<AiPromptMode>("existing_context");
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
   const [rawPaste, setRawPaste] = useState("");
@@ -179,30 +177,7 @@ export function OnboardingPage() {
     };
   }, []);
 
-  const personalizedPrompt = useMemo(
-    () =>
-      buildPersonalizedAiPrompt(
-        {
-          careerInterests: [
-            ...draft.careerInterests,
-            ...(draft.customInterest.trim() ? [draft.customInterest.trim()] : []),
-          ],
-          rolesAndCourses: [
-            ...draft.rolesAndCourses,
-            ...(draft.customRoleOrCourse.trim() ? [draft.customRoleOrCourse.trim()] : []),
-          ],
-          education: draft.education,
-          experienceLevel: draft.experienceLevel,
-          skills: splitList(draft.skillsInput),
-          projects: draft.projects,
-          workExperience: draft.workExperience,
-          workingStyle: draft.workingStyle,
-          primaryGoal: draft.primaryGoal,
-        },
-        aiMode,
-      ),
-    [draft, aiMode],
-  );
+  const personalizedPrompt = useMemo(() => buildPersonalizedAiPrompt(), []);
 
   const clearDraft = () => {
     try {
@@ -483,66 +458,48 @@ export function OnboardingPage() {
           </div>
         )}
 
-        {/* Step 1 — AI-assisted profile setup (simplified 1-screen flow) */}
+        {/* Step 1 — Single cohesive AI-assisted profile import workflow */}
         {draft.step === "ai" && (
-          <div className="hero-enter space-y-5">
+          <div className="hero-enter space-y-6">
             <div>
               <h1 id="onboarding-title" className="text-2xl font-semibold tracking-tight text-[#0B2545]">
                 Import your career profile
               </h1>
-              <p className="mt-1 text-sm text-[#5A6470]">
-                Copy the prompt into ChatGPT or Claude, paste the JSON back, review, and import.
+              <p className="mt-1.5 text-sm leading-relaxed text-[#5A6470]">
+                Copy this prompt into ChatGPT or Claude, paste the response back, and let Sarvam AI organize your profile.
               </p>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-5">
               {/* 1. Copy Prompt */}
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setAiMode("existing_context")}
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        aiMode === "existing_context"
-                          ? "bg-[#DCEBF5] text-[#0B2545]"
-                          : "text-[#5A6470] hover:bg-white"
-                      }`}
-                    >
-                      From chat
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAiMode("interview")}
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        aiMode === "interview"
-                          ? "bg-[#DCEBF5] text-[#0B2545]"
-                          : "text-[#5A6470] hover:bg-white"
-                      }`}
-                    >
-                      Quick Q&amp;A
-                    </button>
-                  </div>
+                  <span className="text-xs font-semibold uppercase tracking-wide text-[#0B2545]">
+                    1. Copy prompt
+                  </span>
                   <button
                     type="button"
                     onClick={() => void handleCopyPrompt()}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0B2545] px-4 py-1.5 text-xs font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E]"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0B2545] px-4 py-1.5 text-xs font-semibold text-[#FAF6F0] transition-colors hover:bg-[#2E6F9E]"
                   >
                     {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                     <span>{copied ? "Copied" : "Copy Prompt"}</span>
                   </button>
                 </div>
 
-                <pre className="max-h-36 overflow-auto rounded-2xl border border-[#0B2545]/10 bg-[#FAF6F0] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#1E242B]">
+                <pre className="max-h-40 overflow-auto rounded-2xl border border-[#0B2545]/10 bg-[#FAF6F0] p-4 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#1E242B]">
                   {personalizedPrompt}
                 </pre>
                 {copyError && <p className="text-xs text-amber-700">{copyError}</p>}
               </div>
 
-              {/* 2. Paste AI Response (accepts plain text, Markdown, or JSON) */}
-              <div>
-                <label htmlFor="ai-json-paste" className="block text-xs font-semibold text-[#0B2545]">
-                  Paste AI Response (text, Markdown, or JSON)
+              {/* 2. Paste response from ChatGPT / Claude */}
+              <div className="space-y-1">
+                <label
+                  htmlFor="ai-json-paste"
+                  className="block text-xs font-semibold uppercase tracking-wide text-[#0B2545]"
+                >
+                  2. Paste response from ChatGPT or Claude
                 </label>
                 <textarea
                   id="ai-json-paste"
@@ -553,25 +510,27 @@ export function OnboardingPage() {
                     if (parseError) setParseError(null);
                   }}
                   placeholder="Paste anything ChatGPT or Claude returned about your background, skills, projects, and goals…"
-                  className={`${inputClass} text-xs`}
+                  className={`${inputClass} text-sm leading-relaxed`}
                 />
                 {parseValidHint && (
-                  <p role="status" className="mt-1.5 text-xs font-medium text-emerald-700">
+                  <p role="status" className="pt-1 text-xs font-medium text-emerald-700">
                     {parseValidHint}
                   </p>
                 )}
                 {parseError && (
-                  <p role="alert" className="mt-1.5 text-xs text-red-700">
+                  <p role="alert" className="pt-1 text-xs text-red-700">
                     {parseError}
                   </p>
                 )}
               </div>
 
-              {/* 3. Review Profile (editable preview + one-click Import Profile) */}
+              {/* 3. Review & edit extracted profile */}
               {importedReviewOpen && (
-                <div className="space-y-3 rounded-2xl border border-[#2E6F9E]/25 bg-[#DCEBF5]/30 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-[#0B2545]">Review Profile</p>
+                <div className="space-y-4 rounded-2xl border border-[#2E6F9E]/25 bg-[#DCEBF5]/30 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[#0B2545]">
+                      3. Review and edit your profile
+                    </p>
                     {reviewNotice && <p className="text-[11px] text-[#5A6470]">{reviewNotice}</p>}
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">

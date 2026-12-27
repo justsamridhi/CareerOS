@@ -8,8 +8,6 @@ export const SUPPORTED_EXPERIENCE_LEVELS = [
   "experienced",
 ] as const;
 
-export type AiPromptMode = "existing_context" | "interview";
-
 export const profileDraftSchema = z.object({
   fullName: z.string().trim().max(100).default(""),
   education: z.string().trim().max(160).default(""),
@@ -66,16 +64,8 @@ const SCHEMA_TEMPLATE = `{
  * Concise, generic prompt containing career-related schema fields only.
  * Never embeds user-specific or personal information.
  */
-export function buildPersonalizedAiPrompt(
-  _context?: Partial<PromptContext>,
-  mode: AiPromptMode = "existing_context",
-): string {
-  const taskLine =
-    mode === "interview"
-      ? "Ask up to 3 short career questions (one at a time), then return the final JSON."
-      : "Summarize only factual career details available in this chat into the JSON below.";
-
-  return `${taskLine}
+export function buildPersonalizedAiPrompt(_context?: Partial<PromptContext>): string {
+  return `Summarize only factual career details available in this chat into the JSON below.
 
 Rules:
 - Never invent skills, qualifications, projects, internships, or achievements.
@@ -86,7 +76,7 @@ Rules:
 ${SCHEMA_TEMPLATE}`;
 }
 
-export const AI_ONBOARDING_PROMPT = buildPersonalizedAiPrompt(undefined, "existing_context");
+export const AI_ONBOARDING_PROMPT = buildPersonalizedAiPrompt();
 
 const MAX_IMPORT_LENGTH = 15000;
 
