@@ -454,18 +454,20 @@ const archDraftSchema = z.object({
   groups: z
     .array(
       z.object({
-        id: z.enum(["people", "experience", "api", "intelligence", "data"]),
-        label: z.string().trim().min(1).max(40),
+        id: z.string().trim().min(1).max(40),
+        label: z.string().trim().min(1).max(48),
       }),
     )
-    .max(5),
+    .min(1)
+    .max(6),
   nodes: z
     .array(
       z.object({
         id: z.string().trim().min(1).max(60),
-        group: z.enum(["people", "experience", "api", "intelligence", "data"]),
+        group: z.string().trim().min(1).max(40),
         name: z.string().trim().min(1).max(60),
         file: z.string().trim().min(1).max(260),
+        line: z.number().int().min(1).optional(),
         description: z.string().trim().max(200).optional(),
       }),
     )
@@ -485,12 +487,15 @@ const archDraftSchema = z.object({
 export type ArchDraftOutput = z.infer<typeof archDraftSchema>;
 
 /**
- * Step 2: asks sarvam-105b to organize real code facts into a clean 5-layer architecture JSON.
+ * Step 2: asks sarvam-105b to organize real code facts into 3-6 project-specific groups.
  */
 export async function synthesizeArchitectureWithSarvam(params: {
   repoName: string;
   facts: RepoFacts;
   knownFiles: string[];
+  readmeExcerpt?: string;
+  fileTree?: string[];
+  topFileExcerpts?: Array<{ file: string; excerpt: string }>;
 }): Promise<{ ok: true; draft: ArchDraftOutput } | { ok: false; code: string }> {
   const res = await callSarvam105b({
     label: "repo_architecture",
@@ -503,22 +508,33 @@ export async function synthesizeArchitectureWithSarvam(params: {
         role: "system",
         content: [
           "Build a clean top-to-bottom software architecture diagram from ONLY the provided repository facts.",
-          "Use only these group ids: people, experience, api, intelligence, data. Include only groups that exist.",
-          "Choose 12-26 key FILE nodes (not folders) with plain human names like 'Debate AI service'. Every node file MUST appear verbatim in knownFiles (except the Student node in people which uses '(actor)').",
-          "Edges must connect real flows from flowChains, edgeProofs, or models. Use crisp 1-3 word verbs like 'scores role fit' or 'saves attempt'.",
-          'Return ONLY JSON: {"groups":[{"id":"people","label":"People"}],"nodes":[{"id":"n1","group":"experience","name":"","file":"","description":""}],"edges":[{"from":"n1","to":"n2","verb":""}]}.',
+          "Choose 3-6 project-specific groups that fit this repository (for example, 'Chrome Companion', 'Workspaces', 'API Server', 'Data'). Do NOT force web layers if they do not exist.",
+          "Choose 12-25 key feature/module nodes. Multiple feature nodes may reference the SAME file (with different line numbers) when a single file hosts distinct features.",
+          "Every node file MUST appear verbatim in knownFiles (except actors like 'User' or 'Browser' which use '(actor)').",
+          "Edges must connect real flows from flowChains, edgeProofs, or models. Use crisp 1-3 word verbs.",
+          'Return ONLY JSON: {"groups":[{"id":"g1","label":"Workspaces"}],"nodes":[{"id":"n1","group":"g1","name":"","file":"","line":1,"description":""}],"edges":[{"from":"n1","to":"n2","verb":""}]}.',
         ].join("\n"),
       },
       {
         role: "user",
         content: `Repository: ${params.repoName}\n${wrapUntrustedData(
+          "readme",
+          (params.readmeExcerpt ?? "").slice(0, 4000),
+        )}\n${wrapUntrustedData(
+          "file_tree",
+          (params.fileTree ?? params.knownFiles).slice(0, 120).join("\n"),
+        )}\n${wrapUntrustedData(
           "arch_facts",
           JSON.stringify({
-            knownFiles: params.knownFiles.slice(0, 60),
-            flowChains: (params.facts.flowChains ?? []).slice(0, 25),
-            edgeProofs: (params.facts.edgeProofs ?? []).slice(0, 35),
-            models: params.facts.models.slice(0, 15),
+            knownFiles: params.knownFiles.slice(0, 80),
+            routes: params.facts.routes.slice(0, 80),
+            models: params.facts.models.slice(0, 20),
+            flowChains: (params.facts.flowChains ?? []).slice(0, 30),
+            edgeProofs: (params.facts.edgeProofs ?? []).slice(0, 40),
           }),
+        )}\n${wrapUntrustedData(
+          "top_excerpts",
+          JSON.stringify((params.topFileExcerpts ?? []).slice(0, 6)),
         )}`,
       },
     ],
@@ -527,9 +543,15 @@ export async function synthesizeArchitectureWithSarvam(params: {
   if (!res.ok) return { ok: false, code: res.code };
   try {
     const parsed = archDraftSchema.safeParse(parseJsonClean(res.content));
-    if (!parsed.success) return { ok: false, code: "INVALID_OUTPUT" };
+    if (!parsed.success) {
+      console.warn("[repolens:repo_architecture] schema validation error", {
+        issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), code: i.code })),
+      });
+      return { ok: false, code: "INVALID_OUTPUT" };
+    }
     return { ok: true, draft: parsed.data };
   } catch {
+    console.warn("[repolens:repo_architecture] invalid JSON from sarvam-105b");
     return { ok: false, code: "INVALID_JSON" };
   }
 }

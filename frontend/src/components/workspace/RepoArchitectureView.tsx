@@ -36,54 +36,31 @@ import {
   type RepoArchitectureDiagramDto,
 } from "../../services/repolensApi";
 
-// CareerOS beach-blue, seafoam, and warm ivory palette (matching screenshot hierarchy without purple)
-const GROUP_STYLE: Record<
-  ArchGroupIdDto,
-  { fill: string; border: string; title: string; cardBg: string; cardBorder: string }
-> = {
-  api: {
-    fill: "#E9F3F0",
-    border: "#8EB8AE",
-    title: "#25574D",
-    cardBg: "#F7FBFA",
-    cardBorder: "#9DC2B9",
-  },
-  intelligence: {
-    fill: "#E8F2FA",
-    border: "#88B4D6",
-    title: "#1C4B6E",
-    cardBg: "#F6FAFE",
-    cardBorder: "#9AC0DC",
-  },
-  data: {
-    fill: "#ECEFF4",
-    border: "#9EAAC0",
-    title: "#2D3C54",
-    cardBg: "#F8F9FC",
-    cardBorder: "#AEB9CC",
-  },
-  people: {
-    fill: "#E2EEFA",
-    border: "#86ADCF",
-    title: "#1F4468",
-    cardBg: "#F3F8FE",
-    cardBorder: "#6D9BC7",
-  },
-  experience: {
-    fill: "#F8F1E5",
-    border: "#D5BE98",
-    title: "#6D542E",
-    cardBg: "#FDFBF6",
-    cardBorder: "#DECBA9",
-  },
-  other: {
-    fill: "#F4F3F1",
-    border: "#B6B2AC",
-    title: "#4A4641",
-    cardBg: "#FFFFFF",
-    cardBorder: "#C7C3BD",
-  },
+const PALETTE_SWATCHES = [
+  { fill: "#E9F3F0", border: "#8EB8AE", title: "#25574D", cardBg: "#F7FBFA", cardBorder: "#9DC2B9" },
+  { fill: "#E8F2FA", border: "#88B4D6", title: "#1C4B6E", cardBg: "#F6FAFE", cardBorder: "#9AC0DC" },
+  { fill: "#F8F1E5", border: "#D5BE98", title: "#6D542E", cardBg: "#FDFBF6", cardBorder: "#DECBA9" },
+  { fill: "#ECEFF4", border: "#9EAAC0", title: "#2D3C54", cardBg: "#F8F9FC", cardBorder: "#AEB9CC" },
+  { fill: "#E2EEFA", border: "#86ADCF", title: "#1F4468", cardBg: "#F3F8FE", cardBorder: "#6D9BC7" },
+  { fill: "#F4F3F1", border: "#B6B2AC", title: "#4A4641", cardBg: "#FFFFFF", cardBorder: "#C7C3BD" },
+];
+
+const KNOWN_GROUP_STYLE: Record<string, (typeof PALETTE_SWATCHES)[number]> = {
+  api: PALETTE_SWATCHES[0]!,
+  intelligence: PALETTE_SWATCHES[1]!,
+  experience: PALETTE_SWATCHES[2]!,
+  data: PALETTE_SWATCHES[3]!,
+  people: PALETTE_SWATCHES[4]!,
+  other: PALETTE_SWATCHES[5]!,
 };
+
+function styleForGroup(groupId: string): (typeof PALETTE_SWATCHES)[number] {
+  const known = KNOWN_GROUP_STYLE[groupId];
+  if (known) return known;
+  let hash = 0;
+  for (let i = 0; i < groupId.length; i++) hash = (hash * 31 + groupId.charCodeAt(i)) >>> 0;
+  return PALETTE_SWATCHES[hash % PALETTE_SWATCHES.length]!;
+}
 
 const GROUP_LABEL_FALLBACK: Record<ArchGroupIdDto, string> = {
   people: "PEOPLE",
@@ -117,7 +94,7 @@ interface GroupNodeData extends Record<string, unknown> {
 type GroupFlowNode = Node<GroupNodeData, "groupBox">;
 
 function ArchGroupBox({ data }: NodeProps<GroupFlowNode>) {
-  const st = GROUP_STYLE[data.groupId];
+  const st = styleForGroup(data.groupId);
   return (
     <div
       style={{
@@ -149,7 +126,7 @@ interface CardNodeData extends Record<string, unknown> {
 type CardFlowNode = Node<CardNodeData, "archCard">;
 
 function ArchCardNode({ data }: NodeProps<CardFlowNode>) {
-  const st = GROUP_STYLE[data.groupId];
+  const st = styleForGroup(data.groupId);
 
   if (data.isActor) {
     return (
@@ -229,42 +206,55 @@ interface ComputedLayout {
 }
 
 function buildTwoColumnLayout(diagram: RepoArchitectureDiagramDto): ComputedLayout {
-  const CARD_W = 142;
+  // Dynamic top-to-bottom layout supporting ANY group IDs (including "other" and AI-chosen groups).
+  // Never omits or hides any node or group.
+  const CARD_W = 158;
   const CARD_H = 68;
   const ACTOR_SIZE = 78;
-  const GAP_X = 16;
-  const GAP_Y = 24;
-  const PAD_X = 20;
+  const GAP_X = 18;
+  const GAP_Y = 22;
+  const PAD_X = 22;
   const PAD_TOP = 38;
-  const PAD_BOTTOM = 18;
-  const STACK_GAP_Y = 76;
-  const COL_GAP_X = 68;
+  const PAD_BOTTOM = 20;
+  const GROUP_GAP_Y = 54;
 
   const groupBoxes: BoxRect[] = [];
   const nodePos = new Map<string, NodeRect>();
 
-  const placeGroup = (
-    gid: ArchGroupIdDto,
-    x: number,
-    y: number,
-    maxCols: number,
-    minWidth = 220,
-  ): { w: number; h: number } | null => {
-    const items = diagram.nodes.filter((n) => n.group === gid);
-    if (items.length === 0) return null;
+  const seenGroupIds = new Set<string>();
+  const orderedGroups: Array<{ id: string; label: string }> = [];
+  for (const g of diagram.groups) {
+    if (!seenGroupIds.has(g.id) && diagram.nodes.some((n) => n.group === g.id)) {
+      seenGroupIds.add(g.id);
+      orderedGroups.push(g);
+    }
+  }
+  for (const n of diagram.nodes) {
+    if (!seenGroupIds.has(n.group)) {
+      seenGroupIds.add(n.group);
+      orderedGroups.push({ id: n.group, label: GROUP_LABEL_FALLBACK[n.group] ?? n.group.toUpperCase() });
+    }
+  }
 
-    const cols = Math.min(maxCols, items.length);
+  let curY = 24;
+  let maxW = 560;
+
+  for (const g of orderedGroups) {
+    const items = diagram.nodes.filter((n) => n.group === g.id);
+    if (items.length === 0) continue;
+
+    const cols = Math.min(5, Math.max(1, items.length));
     const rows = Math.ceil(items.length / cols);
-    const itemW = gid === "people" ? ACTOR_SIZE : CARD_W;
-    const itemH = gid === "people" ? ACTOR_SIZE : CARD_H;
+    const hasOnlyActors = items.every((n) => n.isActor);
+    const itemW = hasOnlyActors ? ACTOR_SIZE : CARD_W;
+    const itemH = hasOnlyActors ? ACTOR_SIZE : CARD_H;
 
     const contentW = cols * itemW + (cols - 1) * GAP_X;
-    const w = Math.max(minWidth, PAD_X * 2 + contentW);
+    const w = Math.max(240, PAD_X * 2 + contentW);
     const h = PAD_TOP + rows * itemH + (rows - 1) * GAP_Y + PAD_BOTTOM;
 
-    const label =
-      diagram.groups.find((g) => g.id === gid)?.label ?? GROUP_LABEL_FALLBACK[gid];
-    groupBoxes.push({ id: gid, label, x, y, w, h });
+    groupBoxes.push({ id: g.id, label: g.label, x: 28, y: curY, w, h });
+    maxW = Math.max(maxW, w + 56);
 
     const startOffsetX = Math.round((w - contentW) / 2);
     items.forEach((n, idx) => {
@@ -272,66 +262,13 @@ function buildTwoColumnLayout(diagram: RepoArchitectureDiagramDto): ComputedLayo
       const c = idx % cols;
       const relX = startOffsetX + c * (itemW + GAP_X);
       const relY = PAD_TOP + r * (itemH + GAP_Y);
-      nodePos.set(n.id, {
-        x: x + relX,
-        y: y + relY,
-        w: itemW,
-        h: itemH,
-        relX,
-        relY,
-      });
+      nodePos.set(n.id, { x: 28 + relX, y: curY + relY, w: itemW, h: itemH, relX, relY });
     });
 
-    return { w, h };
-  };
-
-  // Left column: API -> INTELLIGENCE -> DATA
-  const leftX = 36;
-  let leftY = 28;
-  let leftMaxW = 480;
-
-  const apiDim = placeGroup("api", leftX, leftY, 6, 360);
-  if (apiDim) {
-    leftY += apiDim.h + STACK_GAP_Y;
-    leftMaxW = Math.max(leftMaxW, apiDim.w);
+    curY += h + GROUP_GAP_Y;
   }
 
-  const intelDim = placeGroup("intelligence", leftX, leftY, 6, 360);
-  if (intelDim) {
-    leftY += intelDim.h + STACK_GAP_Y;
-    leftMaxW = Math.max(leftMaxW, intelDim.w);
-  }
-
-  const dataDim = placeGroup("data", leftX + 180, leftY, 3, 240);
-  if (dataDim) {
-    leftY += dataDim.h + 36;
-    leftMaxW = Math.max(leftMaxW, dataDim.w + 180);
-  }
-
-  // Right column: PEOPLE (top-centered above EXPERIENCE) -> EXPERIENCE
-  const rightX = leftX + leftMaxW + COL_GAP_X;
-  const expItemsCount = diagram.nodes.filter((n) => n.group === "experience").length;
-  const expCols = Math.min(3, Math.max(1, expItemsCount));
-  const expEstW = Math.max(280, PAD_X * 2 + expCols * CARD_W + (expCols - 1) * GAP_X);
-
-  const peopleW = 148;
-  const peopleX = rightX + Math.round((expEstW - peopleW) / 2);
-  let rightY = 28;
-
-  const peopleDim = placeGroup("people", peopleX, rightY, 1, peopleW);
-  if (peopleDim) {
-    rightY += peopleDim.h + STACK_GAP_Y;
-  }
-
-  const expDim = placeGroup("experience", rightX, rightY, 3, expEstW);
-  if (expDim) {
-    rightY += expDim.h + 36;
-  }
-
-  const totalW = rightX + (expDim?.w ?? peopleW) + 48;
-  const totalH = Math.max(leftY, rightY, 420);
-
-  return { groupBoxes, nodePos, width: totalW, height: totalH };
+  return { groupBoxes, nodePos, width: maxW, height: Math.max(360, curY) };
 }
 
 /* -------------------- SVG Export Matching On-Screen Layout -------------------- */
@@ -344,7 +281,7 @@ function buildSvgFromLayout(
 
   const groupsSvg = groupBoxes
     .map((g) => {
-      const st = GROUP_STYLE[g.id];
+      const st = styleForGroup(g.id);
       return (
         `<g>` +
         `<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="16" fill="${st.fill}" stroke="${st.border}" stroke-width="1.2" />` +
@@ -379,7 +316,7 @@ function buildSvgFromLayout(
     .map((n) => {
       const p = nodePos.get(n.id);
       if (!p) return "";
-      const st = GROUP_STYLE[n.group];
+      const st = styleForGroup(n.group);
       if (n.isActor) {
         const cx = p.x + p.w / 2;
         const cy = p.y + p.h / 2;
@@ -801,6 +738,18 @@ function RepoArchitectureCanvas({
           <span>{diagram.notice}</span>
         </p>
       )}
+
+      {/* Legend */}
+      <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#5A6470]">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-0.5 w-5 bg-[#7C8A9A]" />
+          Proven by code
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-0 w-5 border-t-2 border-dotted border-[#7C8A9A]" />
+          AI-suggested
+        </span>
+      </div>
 
       {/* Main View: Layered (diagram) | Directories (diagram) */}
       <div

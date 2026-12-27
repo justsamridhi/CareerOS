@@ -5,13 +5,9 @@ import {
   type RelationType,
 } from "./repolens.graph.js";
 
-export type ArchGroupId =
-  | "people"
-  | "experience"
-  | "api"
-  | "intelligence"
-  | "data"
-  | "other";
+export type ArchGroupId = string;
+
+export const DIAGRAM_VERSION = "2";
 
 export interface ArchGroup {
   id: ArchGroupId;
@@ -23,6 +19,7 @@ export interface ArchNode {
   group: ArchGroupId;
   name: string;
   file: string;
+  line?: number;
   description?: string;
   isActor?: boolean;
   confidence?: "high" | "medium" | "low";
@@ -40,6 +37,7 @@ export interface ArchEdge {
 }
 
 export interface ArchitectureDiagramData {
+  diagramVersion?: string;
   source: "ai_validated" | "fallback";
   notice: string | null;
   groups: ArchGroup[];
@@ -74,7 +72,7 @@ export function classifyFileWithConfidence(
   facts?: RepoFacts,
 ): { group: ArchGroupId; confidence: "high" | "medium" | "low" } {
   const s = filePath.toLowerCase();
-  const scores: Record<Exclude<ArchGroupId, "people" | "other">, number> = {
+  const scores: { experience: number; api: number; intelligence: number; data: number } = {
     experience: 0,
     api: 0,
     intelligence: 0,
@@ -105,8 +103,13 @@ export function classifyFileWithConfidence(
     scores.data += 2;
   }
 
-  const ranked = (Object.entries(scores) as Array<[Exclude<ArchGroupId, "people" | "other">, number]>)
-    .sort((a, b) => b[1] - a[1]);
+  const ranked: Array<["experience" | "api" | "intelligence" | "data", number]> = [
+    ["experience", scores.experience],
+    ["api", scores.api],
+    ["intelligence", scores.intelligence],
+    ["data", scores.data],
+  ];
+  ranked.sort((a, b) => b[1] - a[1]);
   const [bestGroup, bestScore] = ranked[0]!;
 
   if (bestScore === 0) return { group: "other", confidence: "low" };
@@ -206,7 +209,8 @@ function isEdgeProven(
  */
 export function validateArchitectureDraft(
   draft: {
-    nodes: Array<{ id: string; group: ArchGroupId; name: string; file: string; description?: string }>;
+    groups?: Array<{ id: string; label: string }>;
+    nodes: Array<{ id: string; group: ArchGroupId; name: string; file: string; line?: number; description?: string }>;
     edges: Array<{ from: string; to: string; verb: string }>;
   },
   facts: RepoFacts,
@@ -219,17 +223,18 @@ export function validateArchitectureDraft(
 
   for (const n of draft.nodes.slice(0, 30)) {
     if (nodeById.has(n.id)) continue;
-    const isActor = n.group === "people";
+    const isActor = n.group === "people" || n.file === "(actor)";
     if (!isActor && !knownFiles.has(n.file)) continue;
     const classified = isActor
-      ? { group: "people" as ArchGroupId, confidence: "high" as const }
+      ? { group: "people", confidence: "high" as const }
       : classifyFileWithConfidence(n.file, facts);
 
     const archNode: ArchNode = {
       id: n.id,
-      group: n.group,
-      name: n.name.trim().slice(0, 60) || (isActor ? "Student" : humanNodeName(n.file)),
+      group: n.group.trim() || classified.group,
+      name: n.name.trim().slice(0, 60) || (isActor ? "User" : humanNodeName(n.file)),
       file: isActor ? "(actor)" : n.file,
+      line: typeof n.line === "number" && n.line > 0 ? n.line : undefined,
       description: n.description?.trim().slice(0, 200),
       isActor,
       confidence: classified.confidence,
@@ -299,12 +304,20 @@ export function validateArchitectureDraft(
   validEdges.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
 
   const usedGroups = new Set(validNodes.map((n) => n.group));
-  const groups = GROUP_ORDER.filter((g) => usedGroups.has(g)).map((id) => ({
+  const draftGroupLabels = new Map(
+    (draft.groups ?? []).map((g) => [g.id, g.label.trim() || g.id]),
+  );
+  const orderedIds = [
+    ...GROUP_ORDER.filter((g) => usedGroups.has(g)),
+    ...[...usedGroups].filter((g) => !GROUP_ORDER.includes(g)).sort(),
+  ];
+  const groups = orderedIds.map((id) => ({
     id,
-    label: ARCH_GROUP_LABELS[id],
+    label: draftGroupLabels.get(id) ?? ARCH_GROUP_LABELS[id] ?? id,
   }));
 
   return {
+    diagramVersion: DIAGRAM_VERSION,
     source: "ai_validated",
     notice: null,
     groups,
@@ -426,10 +439,11 @@ export function buildFallbackArchitecture(
   const usedGroups = new Set(nodes.map((n) => n.group));
   const groups = GROUP_ORDER.filter((g) => usedGroups.has(g)).map((id) => ({
     id,
-    label: ARCH_GROUP_LABELS[id],
+    label: ARCH_GROUP_LABELS[id] ?? id,
   }));
 
   return {
+    diagramVersion: DIAGRAM_VERSION,
     source: "fallback",
     notice,
     groups,

@@ -125,13 +125,7 @@ export interface RepoAnalysisSummaryDto {
   createdAt: string;
 }
 
-export type ArchGroupIdDto =
-  | "people"
-  | "experience"
-  | "api"
-  | "intelligence"
-  | "data"
-  | "other";
+export type ArchGroupIdDto = string;
 
 export type RelationTypeDto =
   | "IMPORTS"
@@ -176,6 +170,7 @@ export interface TypedDependencyEdgeDto {
 }
 
 export interface RepoArchitectureDiagramDto {
+  diagramVersion?: string;
   source: "ai_validated" | "fallback";
   notice: string | null;
   groups: Array<{ id: ArchGroupIdDto; label: string }>;
@@ -184,6 +179,7 @@ export interface RepoArchitectureDiagramDto {
     group: ArchGroupIdDto;
     name: string;
     file: string;
+    line?: number;
     description?: string;
     isActor?: boolean;
     confidence?: "high" | "medium" | "low";

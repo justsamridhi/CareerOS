@@ -1,0 +1,319 @@
+﻿diff --git a/backend/.env.example b/backend/.env.example
+index 509fe26..365e668 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -1,8 +1,11 @@
+ # Server
+ NODE_ENV=development
+ PORT=5000
++# Number of reverse proxy hops in front of Express when NODE_ENV=production.
++# Use 1 when hitting Render directly, or 2 when routing Vercel rewrite -> Render.
++TRUST_PROXY_HOPS=1
+ 
+-# Frontend origin allowed for CORS with credentials (no trailing slash)
++# Frontend origin allowed for CORS with credentials (exact URL, no trailing slash)
+ CLIENT_ORIGIN=http://localhost:5173
+ 
+ # MongoDB Atlas connection string (keep secret ΓÇö never commit real .env)
+diff --git a/backend/src/app.ts b/backend/src/app.ts
+index d5110a0..1afbd6d 100644
+--- a/backend/src/app.ts
++++ b/backend/src/app.ts
+@@ -25,9 +25,9 @@ export function createApp() {
+   const app = express();
+ 
+   // Required for secure cookies & accurate client IP rate limiting behind proxies.
+-  // Set trust proxy to 1 on Render directly, or configure TRUST_PROXY_HOPS=2 behind Vercel rewrite + Render.
++  // Use TRUST_PROXY_HOPS=1 directly on Render, or TRUST_PROXY_HOPS=2 behind Vercel rewrite -> Render.
+   if (isProduction) {
+-    app.set("trust proxy", 1);
++    app.set("trust proxy", env.TRUST_PROXY_HOPS);
+   }
+ 
+   app.use(helmet());
+@@ -56,6 +56,12 @@ export function createApp() {
+     }),
+   );
+ 
++  // Route-scoped 4MB JSON limit for audio uploads MUST run BEFORE the global 1MB parser.
++  // Once parsed, Express skips subsequent body-parser invocations on the same request.
++  const audioJsonParser = express.json({ limit: "4mb" });
++  app.use("/api/v1/repolens", audioJsonParser);
++  app.use("/api/v1/speakflow", audioJsonParser);
++
+   app.use(express.json({ limit: "1mb" }));
+   app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+   app.use(cookieParser(env.COOKIE_SECRET));
+diff --git a/backend/src/config/env.ts b/backend/src/config/env.ts
+index 4e42a53..bcb1ab3 100644
+--- a/backend/src/config/env.ts
++++ b/backend/src/config/env.ts
+@@ -1,26 +1,52 @@
+ import "dotenv/config";
+ import { z } from "zod";
+ 
+-const envSchema = z.object({
+-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+-  PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+-  CLIENT_ORIGIN: z.string().url().default("http://localhost:5173"),
+-  MONGODB_URI: z.string().min(1).optional(),
+-  JWT_SECRET: z.string().min(16).optional(),
+-  JWT_EXPIRES_IN: z.string().default("1d"),
+-  COOKIE_SECRET: z.string().min(16).optional(),
+-  SARVAM_API_KEY: z.string().trim().min(1).optional(),
+-  SARVAM_MODEL: z.string().trim().min(1).default("sarvam-105b"),
+-  SARVAM_CONVERSATION_MODEL: z.string().trim().min(1).default("sarvam-105b-conversations"),
+-  SARVAM_EMBEDDING_MODEL: z.string().trim().min(1).default("embeddinggemma-2"),
+-  SARVAM_TTS_MODEL: z.string().trim().min(1).default("bulbul:v4-flash"),
+-  SARVAM_STT_MODEL: z.string().trim().min(1).default("saaras:v4"),
+-  LIVEKIT_URL: z.string().url().optional(),
+-  LIVEKIT_API_KEY: z.string().trim().min(1).optional(),
+-  LIVEKIT_API_SECRET: z.string().trim().min(1).optional(),
+-  N8N_WEBHOOK_BASE_URL: z.string().url().optional(),
+-  N8N_WEBHOOK_SECRET: z.string().trim().min(16).optional(),
+-});
++const envSchema = z
++  .object({
++    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
++    PORT: z.coerce.number().int().min(1).max(65535).default(5000),
++    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
++    CLIENT_ORIGIN: z.string().url().default("http://localhost:5173"),
++    MONGODB_URI: z.string().min(1).optional(),
++    JWT_SECRET: z.string().min(16).optional(),
++    JWT_EXPIRES_IN: z.string().default("1d"),
++    COOKIE_SECRET: z.string().min(16).optional(),
++    SARVAM_API_KEY: z.string().trim().min(1).optional(),
++    SARVAM_MODEL: z.string().trim().min(1).default("sarvam-105b"),
++    SARVAM_CONVERSATION_MODEL: z.string().trim().min(1).default("sarvam-105b-conversations"),
++    SARVAM_EMBEDDING_MODEL: z.string().trim().min(1).default("embeddinggemma-2"),
++    SARVAM_TTS_MODEL: z.string().trim().min(1).default("bulbul:v4-flash"),
++    SARVAM_STT_MODEL: z.string().trim().min(1).default("saaras:v4"),
++    LIVEKIT_URL: z.string().url().optional(),
++    LIVEKIT_API_KEY: z.string().trim().min(1).optional(),
++    LIVEKIT_API_SECRET: z.string().trim().min(1).optional(),
++    N8N_WEBHOOK_BASE_URL: z.string().url().optional(),
++    N8N_WEBHOOK_SECRET: z.string().trim().min(16).optional(),
++  })
++  .superRefine((data, ctx) => {
++    if (data.NODE_ENV !== "production") return;
++    if (!data.MONGODB_URI?.trim()) {
++      ctx.addIssue({
++        code: "custom",
++        path: ["MONGODB_URI"],
++        message: "MONGODB_URI is required in production.",
++      });
++    }
++    if (!data.JWT_SECRET || data.JWT_SECRET.length < 32) {
++      ctx.addIssue({
++        code: "custom",
++        path: ["JWT_SECRET"],
++        message: "JWT_SECRET must be at least 32 characters in production.",
++      });
++    }
++    if (!data.COOKIE_SECRET || data.COOKIE_SECRET.length < 32) {
++      ctx.addIssue({
++        code: "custom",
++        path: ["COOKIE_SECRET"],
++        message: "COOKIE_SECRET must be at least 32 characters in production.",
++      });
++    }
++  });
+ 
+ const parsed = envSchema.safeParse(process.env);
+ 
+diff --git a/backend/src/middleware/errorHandler.ts b/backend/src/middleware/errorHandler.ts
+index e6d1675..c39903e 100644
+--- a/backend/src/middleware/errorHandler.ts
++++ b/backend/src/middleware/errorHandler.ts
+@@ -1,6 +1,5 @@
+ import type { NextFunction, Request, Response } from "express";
+ import { ZodError } from "zod";
+-import { isProduction } from "../config/env.js";
+ 
+ export class AppError extends Error {
+   public readonly statusCode: number;
+@@ -92,11 +91,29 @@ export function errorHandler(
+     return;
+   }
+ 
+-  if (!isProduction) {
+-    const label = err instanceof Error ? err.name : "UnknownError";
+-    console.error(`Unhandled backend error (${label}).`);
++  // Handle body-parser Payload Too Large cleanly (never leak stack trace).
++  if (
++    err &&
++    typeof err === "object" &&
++    "type" in err &&
++    (err as { type?: unknown }).type === "entity.too.large"
++  ) {
++    res.status(413).json({
++      success: false,
++      error: {
++        code: "PAYLOAD_TOO_LARGE",
++        message: "Request body exceeds the allowed size limit.",
++      },
++    });
++    return;
+   }
+ 
++  // Safe diagnostic metadata only ΓÇö never log request bodies, headers, keys, or tokens.
++  const label = err instanceof Error ? err.name : "UnknownError";
++  console.error(
++    `Unhandled backend error (${label}) on ${_req.method} ${_req.path} at ${new Date().toISOString()}.`,
++  );
++
+   res.status(500).json({
+     success: false,
+     error: {
+diff --git a/backend/src/routes/health.ts b/backend/src/routes/health.ts
+index 56ee47b..79841d6 100644
+--- a/backend/src/routes/health.ts
++++ b/backend/src/routes/health.ts
+@@ -5,11 +5,12 @@ export const healthRouter = Router();
+ 
+ healthRouter.get("/", (_req, res) => {
+   const database = getDatabaseStatus();
++  const isHealthy = database === "connected";
+ 
+-  res.status(200).json({
+-    success: true,
++  res.status(isHealthy ? 200 : 503).json({
++    success: isHealthy,
+     data: {
+-      status: database === "connected" ? "ok" : "degraded",
++      status: isHealthy ? "ok" : "degraded",
+       service: "careeros-backend",
+       timestamp: new Date().toISOString(),
+       database,
+diff --git a/backend/src/server.ts b/backend/src/server.ts
+index 3d4752b..b0f6668 100644
+--- a/backend/src/server.ts
++++ b/backend/src/server.ts
+@@ -1,8 +1,30 @@
+ import { createApp } from "./app.js";
+ import { connectDatabase, disconnectDatabase } from "./config/db.js";
+ import { env } from "./config/env.js";
++import { RepoJobModel } from "./modules/repolens/repolens.models.js";
+ import { startJobRefreshScheduler, stopJobRefreshScheduler } from "./services/jobScheduler.js";
+ 
++async function sweepOrphanedRepoJobs(): Promise<void> {
++  try {
++    const res = await RepoJobModel.updateMany(
++      { status: { $in: ["queued", "running"] } },
++      {
++        $set: {
++          status: "failed",
++          stageLabel: "Interrupted by server restart",
++          errorMessage: "Server restarted while this analysis was running. Please try again.",
++        },
++      },
++    ).exec();
++    if (res.modifiedCount > 0) {
++      console.warn(`Marked ${res.modifiedCount} orphaned RepoLens job(s) as failed after restart.`);
++    }
++  } catch (err: unknown) {
++    const label = err instanceof Error ? err.name : "UnknownError";
++    console.warn(`Skipping orphaned RepoLens job sweep (${label}).`);
++  }
++}
++
+ async function start(): Promise<void> {
+   try {
+     await connectDatabase(env.MONGODB_URI);
+@@ -16,23 +38,33 @@ async function start(): Promise<void> {
+     process.exit(1);
+   }
+ 
++  await sweepOrphanedRepoJobs();
++
+   const app = createApp();
+   const server = app.listen(env.PORT, () => {
+     console.info(`CareerOS backend running on http://localhost:${env.PORT} (${env.NODE_ENV})`);
+     startJobRefreshScheduler();
+   });
+ 
+-  const shutdown = async (signal: string) => {
++  const shutdown = (signal: string) => {
+     console.info(`Received ${signal}. Shutting down gracefully...`);
+     stopJobRefreshScheduler();
+-    server.close(async () => {
+-      await disconnectDatabase();
+-      process.exit(0);
++    const forceTimer = setTimeout(() => {
++      console.error("Graceful shutdown timed out after 10s; exiting.");
++      process.exit(1);
++    }, 10_000);
++    forceTimer.unref();
++
++    server.close(() => {
++      void disconnectDatabase().finally(() => {
++        clearTimeout(forceTimer);
++        process.exit(0);
++      });
+     });
+   };
+ 
+-  process.on("SIGINT", () => void shutdown("SIGINT"));
+-  process.on("SIGTERM", () => void shutdown("SIGTERM"));
++  process.on("SIGINT", () => shutdown("SIGINT"));
++  process.on("SIGTERM", () => shutdown("SIGTERM"));
+ }
+ 
+ void start();
+diff --git a/backend/tests/health.test.ts b/backend/tests/health.test.ts
+index 88cc345..b0349c3 100644
+--- a/backend/tests/health.test.ts
++++ b/backend/tests/health.test.ts
+@@ -1,17 +1,34 @@
+ import request from "supertest";
+-import { describe, expect, it } from "vitest";
++import { describe, expect, it, vi } from "vitest";
+ import { createApp } from "../src/app.js";
++import * as db from "../src/config/db.js";
+ 
+ describe("Backend health & error handling", () => {
+   const app = createApp();
+ 
+-  it("GET /api/v1/health returns service status envelope", async () => {
++  it("GET /api/v1/health returns HTTP 503 degraded envelope when database is disconnected", async () => {
+     const res = await request(app).get("/api/v1/health");
+ 
+-    expect(res.status).toBe(200);
+-    expect(res.body.success).toBe(true);
++    expect(res.status).toBe(503);
++    expect(res.body.success).toBe(false);
++    expect(res.body.data.status).toBe("degraded");
+     expect(res.body.data.service).toBe("careeros-backend");
+-    expect(["connected", "connecting", "disconnected"]).toContain(res.body.data.database);
++    expect(res.body.data.database).toBe("disconnected");
++  });
++
++  it("GET /api/v1/health returns HTTP 200 ok envelope when database is connected", async () => {
++    const spy = vi.spyOn(db, "getDatabaseStatus").mockReturnValue("connected");
++    try {
++      const res = await request(app).get("/api/v1/health");
++
++      expect(res.status).toBe(200);
++      expect(res.body.success).toBe(true);
++      expect(res.body.data.status).toBe("ok");
++      expect(res.body.data.service).toBe("careeros-backend");
++      expect(res.body.data.database).toBe("connected");
++    } finally {
++      spy.mockRestore();
++    }
+   });
+ 
+   it("returns structured 404 for unknown routes", async () => {
+diff --git a/frontend/.env.example b/frontend/.env.example
+index e484478..d872f32 100644
+--- a/frontend/.env.example
++++ b/frontend/.env.example
+@@ -1,5 +1,5 @@
+-# Frontend public environment variables ONLY (never place API keys or secrets here)
++# Frontend public environment variables ONLY (never place API keys or secrets here).
+ # In local dev, Vite proxies /api to http://localhost:5000.
+-# In production (Vercel), set this to your Render backend URL (no trailing slash).
++# In production (Vercel), leave this EMPTY so /api/* routes through frontend/vercel.json
++# as a same-origin rewrite to your Render backend (required for SameSite=Lax cookies).
+ VITE_API_BASE_URL=
+-

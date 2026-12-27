@@ -9,6 +9,7 @@ import {
 import { AppError } from "../../middleware/errorHandler.js";
 import { DEFAULT_CHUNK_BUDGET, filterAndRankFiles } from "./repolens.analyze.js";
 import {
+  DIAGRAM_VERSION,
   buildFallbackArchitecture,
   collectKnownFiles,
   validateArchitectureDraft,
@@ -591,7 +592,11 @@ repolensRouter.post(
     const analysis = await RepoAnalysisModel.findOne({ _id: analysisId, userId }).exec();
     if (!analysis) throw new AppError(404, "ANALYSIS_NOT_FOUND", "Repository analysis not found.");
 
-    if (!force && analysis.architectureDiagram) {
+    if (
+      !force &&
+      analysis.architectureDiagram &&
+      analysis.architectureDiagram.diagramVersion === DIAGRAM_VERSION
+    ) {
       const mermaidLayered = buildLayeredMermaid(analysis.architectureDiagram);
       const tree = (analysis.facts as { directoryTree?: Parameters<typeof buildDirectoryMermaid>[0] }).directoryTree ?? null;
       const mermaidDirectories = tree ? buildDirectoryMermaid(tree, analysis.facts) : analysis.mermaidDiagram;
@@ -617,6 +622,9 @@ repolensRouter.post(
       repoName: analysis.fullName,
       facts: analysis.facts,
       knownFiles,
+      readmeExcerpt: analysis.archContext?.readmeExcerpt,
+      fileTree: (analysis.overview?.folderTree ?? []).map((f) => f.path),
+      topFileExcerpts: analysis.archContext?.topFileExcerpts,
     });
 
     if (!aiRes.ok) {

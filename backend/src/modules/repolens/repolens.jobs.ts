@@ -18,7 +18,9 @@ import {
   buildCompleteDirectoryTree,
   type DirectoryNode,
 } from "./repolens.graph.js";
+import { buildCoverageReport } from "./repolens.coverage.js";
 import { buildDirectoryMermaid } from "./repolens.mermaid.js";
+import { fetchAndExtractRepoTarball } from "./repolens.tarball.js";
 import {
   buildFolderTreePreview,
   buildGroupedStack,
@@ -134,38 +136,59 @@ export async function runRepoAnalysisJob(
       }
     }
 
-    await updateJob(25, "Ranking and downloading important files…");
-    const loaded = await loadRepoContents(job.owner, job.repo, tree.sha, tree.files, {
-      onProgress: (done, total) => {
-        const pct = 25 + Math.round((done / Math.max(1, total)) * 25);
-        void RepoJobModel.findByIdAndUpdate(jobId, {
-          $set: { progressPercent: pct, stageLabel: `Reading files (${done}/${total})…` },
-        })
-          .exec()
-          .catch(() => {
-            // Non-fatal progress tick failure; never crash the backend.
-          });
-      },
-    });
+    await updateJob(25, "Downloading repository archive…");
+    let treeFiles = tree.files;
+    let loadedContents: Record<string, string> = {};
+    let archiveTruncated = tree.truncated;
+    try {
+      const extracted = await fetchAndExtractRepoTarball(job.owner, job.repo, tree.sha);
+      if (extracted.files.length > 0 && Object.keys(extracted.contents).length > 0) {
+        treeFiles = extracted.files;
+        loadedContents = extracted.contents;
+        archiveTruncated = archiveTruncated || extracted.truncated;
+      }
+    } catch (err) {
+      console.warn("[repolens] tarball download failed; falling back to per-file API", {
+        jobId,
+        message: err instanceof Error ? err.message : "unknown",
+      });
+    }
+
+    if (Object.keys(loadedContents).length === 0) {
+      const loaded = await loadRepoContents(job.owner, job.repo, tree.sha, tree.files, {
+        onProgress: (done, total) => {
+          const pct = 25 + Math.round((done / Math.max(1, total)) * 25);
+          void RepoJobModel.findByIdAndUpdate(jobId, {
+            $set: { progressPercent: pct, stageLabel: `Reading files (${done}/${total})…` },
+          })
+            .exec()
+            .catch(() => {
+              // Non-fatal progress tick failure; never crash the backend.
+            });
+        },
+      });
+      loadedContents = loaded.contents;
+    }
 
     // Yield to the event loop so polling and other API requests stay responsive.
     await new Promise<void>((resolve) => setImmediate(resolve));
     await updateJob(52, "Analysing repository structure…");
     const analyzeStart = Date.now();
-    const facts = analyzeRepo(tree.files, loaded.contents);
+    const facts = analyzeRepo(treeFiles, loadedContents);
+    const coverage = buildCoverageReport(Object.keys(loadedContents).length, facts.skipReport);
     console.info("[repolens] static analysis complete", {
       jobId,
-      filesRead: Object.keys(loaded.contents).length,
+      coverage: coverage.label,
       ms: Date.now() - analyzeStart,
     });
-    if (!facts.fileCount || Object.keys(loaded.contents).length === 0) {
+    if (!facts.fileCount || Object.keys(loadedContents).length === 0) {
       throw new Error("No readable code files found in this repository.");
     }
 
     // Map phase: select chunks within configurable chunk/token budgets while guaranteeing
     // every feature gets at least one chunk, and track everything left out.
-    await updateJob(55, "Summarising features…");
-    const allChunks = chunkFilesByFolder(loaded.contents, 3200);
+    await updateJob(55, `${coverage.label} — summarising features…`);
+    const allChunks = chunkFilesByFolder(loadedContents, 3200);
     const { selected: chunks, omitted: omittedChunks } = selectFeatureChunksWithBudget(
       allChunks,
       budget,
@@ -173,9 +196,22 @@ export async function runRepoAnalysisJob(
     facts.omittedChunks = omittedChunks;
     const featureNotes = new Map<string, string[]>();
     const CONCURRENCY = 3;
+    const JOB_TIME_LIMIT_MS = 120_000;
+    const jobStartedAt = Date.now();
+    let timedOutPartial = false;
     let completedChunks = 0;
 
     for (let i = 0; i < chunks.length; i += CONCURRENCY) {
+      if (Date.now() - jobStartedAt > JOB_TIME_LIMIT_MS) {
+        timedOutPartial = true;
+        console.warn("[repolens] chunking time limit reached; returning partial result", {
+          jobId,
+          completedChunks,
+          totalChunks: chunks.length,
+        });
+        break;
+      }
+
       const latestJob = await RepoJobModel.findById(jobId).select({ status: 1 }).lean().exec();
       if (latestJob?.status === "cancelled") {
         console.info("[repolens] job cancelled by user", { jobId });
@@ -258,7 +294,7 @@ export async function runRepoAnalysisJob(
     );
 
     // Build the COMPLETE nested directory tree (never truncated to 24 nodes).
-    const directoryTree: DirectoryNode = buildCompleteDirectoryTree(tree.files, facts);
+    const directoryTree: DirectoryNode = buildCompleteDirectoryTree(treeFiles, facts);
     (facts as RepoFacts & { directoryTree?: DirectoryNode }).directoryTree = directoryTree;
 
     const overview = {
@@ -271,10 +307,10 @@ export async function runRepoAnalysisJob(
         : "Inferred from analysed code structure (no audience explicitly stated in README).",
       pitch30s: "",
       pitch2m: "",
-      startHere: buildStartHereFiles(facts, tree.files),
-      health: buildProjectHealth(tree.files, loaded.contents),
-      stackGrouped: buildGroupedStack(loaded.contents),
-      folderTree: buildFolderTreePreview(tree.files),
+      startHere: buildStartHereFiles(facts, treeFiles),
+      health: buildProjectHealth(treeFiles, loadedContents),
+      stackGrouped: buildGroupedStack(loadedContents),
+      folderTree: buildFolderTreePreview(treeFiles),
     };
 
     const filter = {
@@ -286,6 +322,18 @@ export async function runRepoAnalysisJob(
       analyzerVersion: ANALYZER_VERSION,
     };
 
+    // Store compact README excerpt + top-file excerpts for architecture synthesis.
+    const readmeKey = Object.keys(loadedContents).find((p) => /(^|\/)readme(\.[a-z0-9]+)?$/i.test(p));
+    const readmeExcerpt = readmeKey ? (loadedContents[readmeKey] ?? "").slice(0, 4000) : "";
+    const topFileExcerpts = facts.keyFiles
+      .filter((f) => Boolean(loadedContents[f]))
+      .slice(0, 6)
+      .map((file) => ({
+        file,
+        excerpt: (loadedContents[file] ?? "").slice(0, 600),
+      }));
+    const archContext = { readmeExcerpt, topFileExcerpts };
+
     const analysis = await RepoAnalysisModel.findOneAndUpdate(
       filter,
       {
@@ -293,16 +341,17 @@ export async function runRepoAnalysisJob(
           ...filter,
           repoUrl: job.repoUrl,
           fullName,
-          truncated: tree.truncated,
-          filesRead: Object.keys(loaded.contents).length,
+          truncated: archiveTruncated || timedOutPartial,
+          filesRead: Object.keys(loadedContents).length,
           facts,
           summary,
           modules: groundedModules,
           slides: storyRes.story.slides.slice(0, 5),
           questions,
-          digestText: buildRepoDigest(fullName, loaded.contents),
+          digestText: buildRepoDigest(fullName, loadedContents),
           mermaidDiagram: buildDirectoryMermaid(directoryTree, facts) || buildValidatedMermaidDiagram(facts),
           overview,
+          archContext,
         },
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },

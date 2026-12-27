@@ -67,6 +67,10 @@ export interface IRepoAnalysis {
   architectureDiagram?: ArchitectureDiagramData;
   slidesV2?: SlideV2[];
   impactCache?: Record<string, string>;
+  archContext?: {
+    readmeExcerpt: string;
+    topFileExcerpts: Array<{ file: string; excerpt: string }>;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -108,6 +112,7 @@ const repoAnalysisSchema = new Schema<IRepoAnalysis>(
     architectureDiagram: { type: Schema.Types.Mixed, default: undefined },
     slidesV2: { type: Schema.Types.Mixed, default: undefined },
     impactCache: { type: Schema.Types.Mixed, default: undefined },
+    archContext: { type: Schema.Types.Mixed, default: undefined },
   },
   { collection: "repolens_analyses", timestamps: true },
 );

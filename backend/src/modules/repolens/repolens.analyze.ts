@@ -6,7 +6,7 @@ import ts from "typescript";
  * Never executes repository code.
  */
 
-export const ANALYZER_VERSION = "2";
+export const ANALYZER_VERSION = "3";
 
 export interface RepoFile {
   path: string;
@@ -224,9 +224,9 @@ export interface BudgetLimits {
 
 export const DEFAULT_REPO_LIMITS: Required<BudgetLimits> = {
   maxFiles: 350,
-  maxFileBytes: 250_000,
-  maxTotalBytes: 4_000_000,
-  maxApproxTokens: 800_000,
+  maxFileBytes: 600_000,
+  maxTotalBytes: 6_000_000,
+  maxApproxTokens: 1_200_000,
 };
 
 const SKIP_DIR =
@@ -267,7 +267,9 @@ const LANG_MAP: Record<string, string> = {
 };
 
 const JS_TS_FILE = /\.(ts|tsx|js|jsx|mjs|cjs)$/i;
-const CODE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|py|prisma)$/i;
+const CODE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|py|prisma|sql)$/i;
+const HTML_FILE = /\.html?$/i;
+const EXTENSION_MANIFEST_FILE = /(^|\/)manifest\.json$/i;
 const MANIFEST_FILE =
   /(^|\/)(package\.json|requirements\.txt|pyproject\.toml|go\.mod|pom\.xml|Cargo\.toml)$/i;
 const README_FILE = /(^|\/)readme(\.[a-z0-9]+)?$/i;
@@ -399,7 +401,13 @@ export function filterAndRankFiles(
       continue;
     }
     keptFiles.push(f);
-    if (CODE_FILE.test(f.path) || MANIFEST_FILE.test(f.path) || README_FILE.test(f.path)) {
+    if (
+      CODE_FILE.test(f.path) ||
+      MANIFEST_FILE.test(f.path) ||
+      README_FILE.test(f.path) ||
+      HTML_FILE.test(f.path) ||
+      EXTENSION_MANIFEST_FILE.test(f.path)
+    ) {
       candidates.push(f);
     } else {
       skipReport.nonCode++;
@@ -620,7 +628,7 @@ function extractImportsAst(filePath: string, src: string): ParsedImport[] {
     return out;
   }
 
-  if (!JS_TS_FILE.test(filePath) || isLikelyMinified(src) || src.length > 120_000) return [];
+  if (!JS_TS_FILE.test(filePath) || isLikelyMinified(src) || src.length > 600_000) return [];
 
   const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true, scriptKindFor(filePath));
   const out: ParsedImport[] = [];
@@ -719,7 +727,7 @@ function extractModels(contents: Record<string, string>): ModelDef[] {
   const seen = new Set<string>();
 
   for (const [file, text] of Object.entries(contents)) {
-    if (text.length > 250_000 || isLikelyMinified(text)) continue;
+    if (text.length > 600_000 || isLikelyMinified(text)) continue;
 
     for (const m of text.matchAll(/mongoose\.model(?:<[^>]*>)?\(\s*["']([A-Za-z0-9_]+)["']/g)) {
       const key = `mongoose:${m[1]}`;
@@ -795,7 +803,7 @@ function extractRouterMounts(
   const mounts: RouterMount[] = [];
 
   for (const [mountFile, text] of Object.entries(contents)) {
-    if (!JS_TS_FILE.test(mountFile) || isLikelyMinified(text) || text.length > 100_000) continue;
+    if (!JS_TS_FILE.test(mountFile) || isLikelyMinified(text) || text.length > 600_000) continue;
     const fileImports = importsByFile.get(mountFile) ?? [];
     const symbolToFile = new Map<string, string>();
     for (const imp of fileImports) {
@@ -852,7 +860,7 @@ function extractRoutesAndHandlers(
   }
 
   for (const [file, text] of Object.entries(contents)) {
-    if (text.length > 100_000 || isLikelyMinified(text)) continue;
+    if (text.length > 600_000 || isLikelyMinified(text)) continue;
     const model = findModelInText(text);
     const next = file.match(/(?:^|\/)app\/(.*?\/)?route\.(ts|js)$/);
     if (next) {
@@ -904,14 +912,15 @@ function extractFlowChains(
   const seen = new Set<string>();
 
   for (const [from, text] of Object.entries(contents)) {
-    if (!CODE_FILE.test(from)) continue;
-    if (text.length > 100_000 || isLikelyMinified(text)) continue;
+    if (!CODE_FILE.test(from) && !HTML_FILE.test(from)) continue;
+    if (text.length > 600_000 || isLikelyMinified(text)) continue;
 
     const baseMatch = text.match(
       /axios\.create\(\s*\{[\s\S]{0,200}?baseURL\s*:\s*["'`](\/[^"'`$]+)["'`]/,
     );
     const baseUrl = baseMatch ? baseMatch[1]!.replace(/\/$/, "") : "";
 
+    // Matches direct "/api/...", template `${this.apiBase}/api/...`, or axios/helper calls.
     const callRegex =
       /\b(?:fetch|request|apiClient(?:\.\w+)?|http(?:\.\w+)?|axios(?:\.\w+)?|api(?:\.\w+)?)\s*(?:<[^>]*>)?\(\s*[`"'](?:\$\{[^}]*\})?(\/[^`"'?$]+)/g;
 
@@ -1016,12 +1025,60 @@ export function analyzeRepo(
   const { labels: routes, handlers } = extractRoutesAndHandlers(contents, mounts);
   const flowChains = extractFlowChains(contents, handlers);
 
-  // Detect HTML <script src>, importScripts(), and Chrome extension manifest.json links.
+  // Detect HTML <script src>, importScripts(), Chrome extension manifest.json, and sendMessage links.
+  const serviceWorkers = new Set<string>();
   for (const [path, src] of Object.entries(contents)) {
-    if (src.length > 250_000 || isLikelyMinified(src)) continue;
+    if (path.toLowerCase().endsWith("manifest.json")) {
+      try {
+        const manifest = JSON.parse(src) as {
+          background?: { service_worker?: string };
+        };
+        if (manifest.background?.service_worker) {
+          const dirPrefix = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
+          const full = `${dirPrefix}${manifest.background.service_worker.replace(/^\.?\//, "")}`;
+          if (all.has(full)) serviceWorkers.add(full);
+        }
+      } catch {
+        // Ignore malformed manifest.json
+      }
+    }
+  }
+  if (serviceWorkers.size === 0) {
+    for (const p of all) {
+      if (/(^|\/)background\.js$/i.test(p)) serviceWorkers.add(p);
+    }
+  }
+
+  for (const [path, src] of Object.entries(contents)) {
+    if (src.length > 600_000 || isLikelyMinified(src)) continue;
     const lowerPath = path.toLowerCase();
 
-    if (lowerPath.endsWith(".html")) {
+    if (JS_TS_FILE.test(path) && /\bchrome\.(?:runtime|tabs)\.sendMessage\s*\(/.test(src)) {
+      const m = src.match(/\bchrome\.(?:runtime|tabs)\.sendMessage\s*\(/);
+      const line = m ? src.slice(0, m.index ?? 0).split("\n").length : 1;
+      for (const sw of serviceWorkers) {
+        if (sw === path) continue;
+        if (edgeProofs.length < 260) {
+          edgeProofs.push({
+            fromModule: moduleOf(path),
+            toModule: moduleOf(sw),
+            fromFile: path,
+            fromLine: line,
+            toFile: sw,
+            kind: "api",
+            label: "chrome.runtime.sendMessage",
+          });
+        }
+        const fromMod = moduleOf(path);
+        const toMod = moduleOf(sw);
+        if (fromMod !== toMod) {
+          const key = `${fromMod}\n${toMod}`;
+          edges.set(key, (edges.get(key) ?? 0) + 1);
+        }
+      }
+    }
+
+    if (lowerPath.endsWith(".html") || lowerPath.endsWith(".htm")) {
       for (const m of src.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)) {
         const rawSrc = m[1]!;
         if (/^https?:\/\//i.test(rawSrc)) continue;
