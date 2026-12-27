@@ -7,7 +7,6 @@ import {
   Copy,
   Info,
   Loader2,
-  Sparkles,
 } from "lucide-react";
 import { BrandLogo } from "../components/BrandLogo";
 import { LiquidGlassBackground } from "../components/LiquidGlassBackground";
@@ -78,7 +77,16 @@ function toggleItem(list: string[], value: string): string[] {
 }
 
 function mergeUnique(primary: string[], secondary: string[]): string[] {
-  return Array.from(new Set([...primary, ...secondary]));
+  const seen = new Set(primary.map((i) => i.trim().toLowerCase()).filter(Boolean));
+  const merged = [...primary];
+  for (const item of secondary) {
+    const clean = item.trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(clean);
+  }
+  return merged;
 }
 
 function readDraft(defaultStep: OnboardingStep): OnboardingDraft {
@@ -127,11 +135,11 @@ export function OnboardingPage() {
 
   // AI-assisted import state
   const [aiMode, setAiMode] = useState<AiPromptMode>("existing_context");
-  const [promptGenerated, setPromptGenerated] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
   const [rawPaste, setRawPaste] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
+  const [parseValidHint, setParseValidHint] = useState<string | null>(null);
   const [importedReviewOpen, setImportedReviewOpen] = useState(false);
   const [reviewNotice, setReviewNotice] = useState<string | null>(null);
 
@@ -236,42 +244,42 @@ export function OnboardingPage() {
     }
   };
 
-  const handleParsePaste = () => {
-    setParseError(null);
-    setReviewNotice(null);
-    const result = parseImportedProfile(rawPaste);
+  const applyImportedResult = (raw: string) => {
+    const result = parseImportedProfile(raw);
     if (!result.ok) {
+      setParseValidHint(null);
       setParseError(result.error);
       return;
     }
 
-    // Explicitly entered draft values take priority over imported values on conflict
+    setParseError(null);
+    // Preserve existing values — never overwrite with empty AI values or duplicate list items.
     setDraft((prev) => ({
       ...prev,
-      education: prev.education || result.data.education,
-      skillsInput: prev.skillsInput || result.data.skills.join(", "),
+      education: prev.education.trim() ? prev.education : result.data.education,
+      skillsInput: mergeUnique(splitList(prev.skillsInput), result.data.skills).join(", "),
       careerInterests: mergeUnique(prev.careerInterests, result.data.interests),
       rolesAndCourses: mergeUnique(prev.rolesAndCourses, result.data.preferredPaths),
       workingStyle: mergeUnique(prev.workingStyle, result.data.workingStyle),
       experienceLevel: prev.experienceLevel || result.data.experienceLevel,
-      projects: prev.projects || result.data.projects,
-      workExperience: prev.workExperience || result.data.experience,
-      primaryGoal: prev.primaryGoal || result.data.goals,
+      projects: prev.projects.trim() ? prev.projects : result.data.projects,
+      workExperience: prev.workExperience.trim() ? prev.workExperience : result.data.experience,
+      primaryGoal: prev.primaryGoal.trim() ? prev.primaryGoal : result.data.goals,
     }));
 
-    const notes: string[] = [];
-    if (result.ignoredKeys.length > 0) {
-      notes.push(`Ignored unrecognized keys: ${result.ignoredKeys.join(", ")}.`);
-    }
-    if (result.invalidExperienceIgnored) {
-      notes.push("Unsupported experienceLevel value was ignored.");
-    }
+    setParseValidHint(`Ready to review — ${result.detectedFields} field${result.detectedFields === 1 ? "" : "s"} detected.`);
     setReviewNotice(
-      `Imported ${result.detectedFields} fields. Edit anything below — nothing is saved until you confirm.${
-        notes.length > 0 ? ` ${notes.join(" ")}` : ""
-      }`,
+      result.ignoredKeys.length > 0
+        ? `Ignored unrecognized keys: ${result.ignoredKeys.join(", ")}.`
+        : null,
     );
     setImportedReviewOpen(true);
+  };
+
+  const handleParsePaste = () => {
+    setParseError(null);
+    setReviewNotice(null);
+    applyImportedResult(rawPaste);
   };
 
   const combinedInterests = [
@@ -435,173 +443,265 @@ export function OnboardingPage() {
           </div>
         )}
 
-        {/* Step 1 — AI-assisted profile setup FIRST */}
+        {/* Step 1 — AI-assisted profile setup (simplified 1-screen flow) */}
         {draft.step === "ai" && (
           <div className="hero-enter space-y-5">
             <div>
               <h1 id="onboarding-title" className="text-2xl font-semibold tracking-tight text-[#0B2545]">
-                Already have a profile? Let AI organize it.
+                Import your career profile
               </h1>
-              <p className="mt-1.5 text-sm text-[#5A6470]">
-                Use ChatGPT or Claude to turn your background into a CareerOS profile.
+              <p className="mt-1 text-sm text-[#5A6470]">
+                Copy the prompt into ChatGPT or Claude, paste the JSON back, review, and import.
               </p>
             </div>
 
-            {/* Two minimal AI setup modes */}
-            <div
-              role="tablist"
-              aria-label="AI profile prompt mode"
-              className="grid gap-2 sm:grid-cols-2"
-            >
-              <button
-                role="tab"
-                type="button"
-                aria-selected={aiMode === "existing_context"}
-                onClick={() => setAiMode("existing_context")}
-                className={`rounded-2xl border p-3.5 text-left transition-all ${
-                  aiMode === "existing_context"
-                    ? "border-[#2E6F9E] bg-[#DCEBF5]/55 text-[#0B2545]"
-                    : "border-[#0B2545]/10 bg-white/75 text-[#5A6470] hover:border-[#2E6F9E]/35"
-                }`}
-              >
-                <p className="text-xs font-semibold text-[#0B2545]">
-                  Use my existing information
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#5A6470]">
-                  Draws from available chat history, memory, or notes.
-                </p>
-              </button>
-              <button
-                role="tab"
-                type="button"
-                aria-selected={aiMode === "interview"}
-                onClick={() => setAiMode("interview")}
-                className={`rounded-2xl border p-3.5 text-left transition-all ${
-                  aiMode === "interview"
-                    ? "border-[#2E6F9E] bg-[#DCEBF5]/55 text-[#0B2545]"
-                    : "border-[#0B2545]/10 bg-white/75 text-[#5A6470] hover:border-[#2E6F9E]/35"
-                }`}
-              >
-                <p className="text-xs font-semibold text-[#0B2545]">Ask me a few questions</p>
-                <p className="mt-0.5 text-[11px] text-[#5A6470]">
-                  Up to 3 quick questions, one at a time.
-                </p>
-              </button>
-            </div>
-
-            {!promptGenerated ? (
-              <div className="flex flex-wrap gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setPromptGenerated(true)}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#0B2545] px-5 py-2.5 text-sm font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E]"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span>Generate my AI profile prompt</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDraft((prev) => ({ ...prev, step: "details" }))}
-                  className="rounded-full border border-[#0B2545]/15 bg-white/80 px-5 py-2.5 text-sm font-medium text-[#0B2545] hover:bg-white"
-                >
-                  Continue without AI
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#5A6470]">
-                    Copy into ChatGPT or Claude, then paste the JSON below.
-                  </span>
+            <div className="space-y-4">
+              {/* 1. Copy Prompt */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setAiMode("existing_context")}
+                      className={`rounded-full px-3 py-1 text-xs font-medium ${
+                        aiMode === "existing_context"
+                          ? "bg-[#DCEBF5] text-[#0B2545]"
+                          : "text-[#5A6470] hover:bg-white"
+                      }`}
+                    >
+                      From chat
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiMode("interview")}
+                      className={`rounded-full px-3 py-1 text-xs font-medium ${
+                        aiMode === "interview"
+                          ? "bg-[#DCEBF5] text-[#0B2545]"
+                          : "text-[#5A6470] hover:bg-white"
+                      }`}
+                    >
+                      Quick Q&amp;A
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => void handleCopyPrompt()}
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#0B2545] px-4 py-1.5 text-xs font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E]"
                   >
                     {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copied ? "Copied" : "Copy prompt"}</span>
+                    <span>{copied ? "Copied" : "Copy Prompt"}</span>
                   </button>
                 </div>
 
-                <pre className="max-h-40 overflow-auto rounded-2xl border border-[#0B2545]/10 bg-[#FAF6F0] p-3.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#1E242B]">
+                <pre className="max-h-36 overflow-auto rounded-2xl border border-[#0B2545]/10 bg-[#FAF6F0] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#1E242B]">
                   {personalizedPrompt}
                 </pre>
                 {copyError && <p className="text-xs text-amber-700">{copyError}</p>}
+              </div>
 
-                <div>
-                  <label htmlFor="ai-json-paste" className="block text-xs font-medium text-[#0B2545]">
-                    Paste generated JSON
-                  </label>
-                  <textarea
-                    id="ai-json-paste"
-                    rows={4}
-                    value={rawPaste}
-                    onChange={(e) => {
-                      setRawPaste(e.target.value);
-                      if (parseError) setParseError(null);
-                    }}
-                    placeholder='{"education": "", "skills": [], "interests": [], ...}'
-                    className={`${inputClass} font-mono text-xs`}
-                  />
-                  {parseError && (
-                    <p role="alert" className="mt-1.5 text-xs text-red-700">
-                      {parseError}
-                    </p>
-                  )}
+              {/* 2. Paste AI Response (auto-parses & opens Review Profile) */}
+              <div>
+                <label htmlFor="ai-json-paste" className="block text-xs font-semibold text-[#0B2545]">
+                  Paste AI Response
+                </label>
+                <textarea
+                  id="ai-json-paste"
+                  rows={4}
+                  value={rawPaste}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setRawPaste(next);
+                    if (!next.trim()) {
+                      setParseError(null);
+                      setParseValidHint(null);
+                      return;
+                    }
+                    applyImportedResult(next);
+                  }}
+                  placeholder='{"education": "", "skills": [], "projects": "", "workExperience": "", "careerGoals": "", "careerInterests": [], "rolesAndCourses": [], "workingStyle": [], "experienceLevel": ""}'
+                  className={`${inputClass} font-mono text-xs`}
+                />
+                {parseValidHint && (
+                  <p role="status" className="mt-1.5 text-xs font-medium text-emerald-700">
+                    {parseValidHint}
+                  </p>
+                )}
+                {parseError && (
+                  <p role="alert" className="mt-1.5 text-xs text-red-700">
+                    {parseError}
+                  </p>
+                )}
+              </div>
+
+              {/* 3. Review Profile (editable preview + one-click Import Profile) */}
+              {importedReviewOpen && (
+                <div className="space-y-3 rounded-2xl border border-[#2E6F9E]/25 bg-[#DCEBF5]/30 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-[#0B2545]">Review Profile</p>
+                    {reviewNotice && <p className="text-[11px] text-[#5A6470]">{reviewNotice}</p>}
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="ai-rev-edu" className="block text-[11px] font-medium text-[#0B2545]">
+                        Education
+                      </label>
+                      <input
+                        id="ai-rev-edu"
+                        type="text"
+                        value={draft.education}
+                        onChange={(e) => setDraft((prev) => ({ ...prev, education: e.target.value }))}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ai-rev-skills" className="block text-[11px] font-medium text-[#0B2545]">
+                        Skills
+                      </label>
+                      <input
+                        id="ai-rev-skills"
+                        type="text"
+                        value={draft.skillsInput}
+                        onChange={(e) => setDraft((prev) => ({ ...prev, skillsInput: e.target.value }))}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ai-rev-projects" className="block text-[11px] font-medium text-[#0B2545]">
+                        Projects
+                      </label>
+                      <input
+                        id="ai-rev-projects"
+                        type="text"
+                        value={draft.projects}
+                        onChange={(e) => setDraft((prev) => ({ ...prev, projects: e.target.value }))}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ai-rev-exp" className="block text-[11px] font-medium text-[#0B2545]">
+                        Work experience
+                      </label>
+                      <input
+                        id="ai-rev-exp"
+                        type="text"
+                        value={draft.workExperience}
+                        onChange={(e) => setDraft((prev) => ({ ...prev, workExperience: e.target.value }))}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label htmlFor="ai-rev-goals" className="block text-[11px] font-medium text-[#0B2545]">
+                        Career goals
+                      </label>
+                      <input
+                        id="ai-rev-goals"
+                        type="text"
+                        value={draft.primaryGoal}
+                        onChange={(e) => setDraft((prev) => ({ ...prev, primaryGoal: e.target.value }))}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ai-rev-interests" className="block text-[11px] font-medium text-[#0B2545]">
+                        Career interests
+                      </label>
+                      <input
+                        id="ai-rev-interests"
+                        type="text"
+                        value={draft.careerInterests.join(", ")}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, careerInterests: splitList(e.target.value) }))
+                        }
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ai-rev-roles" className="block text-[11px] font-medium text-[#0B2545]">
+                        Roles &amp; courses
+                      </label>
+                      <input
+                        id="ai-rev-roles"
+                        type="text"
+                        value={draft.rolesAndCourses.join(", ")}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, rolesAndCourses: splitList(e.target.value) }))
+                        }
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ai-rev-style" className="block text-[11px] font-medium text-[#0B2545]">
+                        Working style
+                      </label>
+                      <input
+                        id="ai-rev-style"
+                        type="text"
+                        value={draft.workingStyle.join(", ")}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, workingStyle: splitList(e.target.value) }))
+                        }
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ai-rev-level" className="block text-[11px] font-medium text-[#0B2545]">
+                        Experience level
+                      </label>
+                      <select
+                        id="ai-rev-level"
+                        value={draft.experienceLevel}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            experienceLevel: e.target.value as ExperienceLevel,
+                          }))
+                        }
+                        className={inputClass}
+                      >
+                        <option value="">Not specified</option>
+                        {EXPERIENCE_LEVELS.map((lvl) => (
+                          <option key={lvl.id} value={lvl.id}>
+                            {lvl.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
                 </div>
+              )}
 
-                <div className="flex flex-wrap items-center gap-3">
+              {/* Actions */}
+              <div className="flex flex-wrap items-center gap-3">
+                {importedReviewOpen ? (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSaveProfile()}
+                    className="inline-flex items-center gap-2 rounded-full bg-[#2E6F9E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#0B2545] disabled:opacity-55"
+                  >
+                    {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <span>{saving ? "Importing…" : "Import Profile"}</span>
+                  </button>
+                ) : (
                   <button
                     type="button"
                     onClick={handleParsePaste}
                     className="rounded-full bg-[#2E6F9E] px-5 py-2 text-xs font-semibold text-white hover:bg-[#0B2545]"
                   >
-                    Import and review
+                    Review Profile
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraft((prev) => ({ ...prev, step: "details" }))}
-                    className="text-xs font-medium text-[#5A6470] hover:text-[#0B2545]"
-                  >
-                    Continue without AI
-                  </button>
-                </div>
-
-                {importedReviewOpen && (
-                  <div className="space-y-3 rounded-2xl border border-[#2E6F9E]/20 bg-[#DCEBF5]/35 p-4">
-                    {reviewNotice && <p className="text-xs text-[#0B2545]">{reviewNotice}</p>}
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="ai-rev-edu" className="block text-[11px] font-medium text-[#0B2545]">
-                          Education
-                        </label>
-                        <input
-                          id="ai-rev-edu"
-                          type="text"
-                          value={draft.education}
-                          onChange={(e) => setDraft((prev) => ({ ...prev, education: e.target.value }))}
-                          className={inputClass}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="ai-rev-skills" className="block text-[11px] font-medium text-[#0B2545]">
-                          Skills
-                        </label>
-                        <input
-                          id="ai-rev-skills"
-                          type="text"
-                          value={draft.skillsInput}
-                          onChange={(e) => setDraft((prev) => ({ ...prev, skillsInput: e.target.value }))}
-                          className={inputClass}
-                        />
-                      </div>
-                    </div>
-                  </div>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setDraft((prev) => ({ ...prev, step: "details" }))}
+                  className="rounded-full border border-[#0B2545]/15 bg-white/80 px-4 py-2 text-xs font-medium text-[#0B2545] hover:bg-white"
+                >
+                  Continue Without AI
+                </button>
               </div>
-            )}
+            </div>
 
-            <div className="flex items-center justify-between border-t border-[#0B2545]/8 pt-5">
+            <div className="flex items-center justify-between border-t border-[#0B2545]/8 pt-4">
               <button
                 type="button"
                 onClick={() => setDraft((prev) => ({ ...prev, step: "welcome" }))}

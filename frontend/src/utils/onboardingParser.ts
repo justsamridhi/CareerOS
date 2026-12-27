@@ -50,18 +50,6 @@ export interface PromptContext {
   primaryGoal: string;
 }
 
-const DATA_QUALITY_RULES = `Data quality rules:
-1. Normalize casing and phrasing (for example, "bba" -> "BBA").
-2. Remove duplicate skills, interests, and roles.
-3. Keep array items concise.
-4. Preserve my actual meaning without exaggerating.
-5. Leave unknown values empty ("" or []).
-6. Never convert an interest into professional experience.
-7. Never describe a course as a completed qualification unless confirmed.
-8. Never invent project outcomes, metrics, internships, or achievements.
-9. Exclude passwords, phone numbers, addresses, emails, and other sensitive identifiers.
-10. Return valid JSON only (no Markdown, no code fences, no extra prose) once you are ready.`;
-
 const SCHEMA_TEMPLATE = `{
   "education": "",
   "skills": [],
@@ -74,75 +62,27 @@ const SCHEMA_TEMPLATE = `{
   "experienceLevel": ""
 }`;
 
+/**
+ * Concise, generic prompt containing career-related schema fields only.
+ * Never embeds user-specific or personal information.
+ */
 export function buildPersonalizedAiPrompt(
-  context?: Partial<PromptContext>,
+  _context?: Partial<PromptContext>,
   mode: AiPromptMode = "existing_context",
 ): string {
-  const knownLines: string[] = [];
-  if (context?.careerInterests?.length) {
-    knownLines.push(`- careerInterests: ${context.careerInterests.join(", ")}`);
-  }
-  if (context?.rolesAndCourses?.length) {
-    knownLines.push(`- rolesAndCourses: ${context.rolesAndCourses.join(", ")}`);
-  }
-  if (context?.education?.trim()) {
-    knownLines.push(`- education: ${context.education.trim()}`);
-  }
-  if (context?.experienceLevel) {
-    knownLines.push(`- experienceLevel: ${context.experienceLevel}`);
-  }
-  if (context?.skills?.length) {
-    knownLines.push(`- skills: ${context.skills.join(", ")}`);
-  }
-  if (context?.projects?.trim()) {
-    knownLines.push(`- projects: ${context.projects.trim()}`);
-  }
-  if (context?.workExperience?.trim()) {
-    knownLines.push(`- workExperience: ${context.workExperience.trim()}`);
-  }
-  if (context?.workingStyle?.length) {
-    knownLines.push(`- workingStyle: ${context.workingStyle.join(", ")}`);
-  }
-  if (context?.primaryGoal?.trim()) {
-    knownLines.push(`- careerGoals: ${context.primaryGoal.trim()}`);
-  }
-
-  const contextBlock =
-    knownLines.length > 0
-      ? `\nInformation I already entered in CareerOS (preserve and do not contradict or repeat questions about these):\n${knownLines.join("\n")}\n`
-      : "\nI have not entered any details in CareerOS yet.\n";
-
-  const modeInstructions =
+  const taskLine =
     mode === "interview"
-      ? `Your task:
-- Help me build my CareerOS profile by asking up to 3 concise, relevant questions — ONE question at a time.
-- Focus on missing details across education, skills, projects, work experience, and career goals.
-- Accept informal answers, short phrases, or rough brain-dumps.
-- Do not ask again for information I already entered below.
-- Only AFTER I answer your questions, output the final JSON matching the schema below.`
-      : `Your task:
-- Build my CareerOS profile using factual information from our previous conversations and available memory (ONLY if you have access to them), plus any resume, notes, or details I share next.
-- Do not assume you have access to memory or history if you do not.
-- Combine new factual details with the CareerOS information below without duplication.
-- If a detail is unavailable or unconfirmed, leave it empty rather than inventing it.`;
+      ? "Ask up to 3 short career questions (one at a time), then return the final JSON."
+      : "Summarize only factual career details available in this chat into the JSON below.";
 
-  return `Help organize my CareerOS profile.
-${modeInstructions}
-${contextBlock}
-${DATA_QUALITY_RULES}
+  return `${taskLine}
 
-Field guide:
-- education: Degree, qualification, or current studies.
-- skills: Specific technical and soft skills.
-- projects: Genuine projects and practical work.
-- workExperience: Actual internships, employment, volunteering, or leadership.
-- careerGoals: Career direction and desired outcomes.
-- careerInterests: Broad industries and fields of interest.
-- rolesAndCourses: Specific job roles, courses, and learning paths.
-- workingStyle: Preferred work environment and collaboration style.
-- experienceLevel: ONLY one of "", "beginner", "exploring", "some_experience", "experienced".
+Rules:
+- Never invent skills, qualifications, projects, internships, or achievements.
+- Keep entries concise and factual. Leave unknown fields empty ("" or []).
+- experienceLevel must be one of: "", "beginner", "exploring", "some_experience", "experienced".
+- Return valid JSON only (no Markdown, no explanations).
 
-Output JSON schema:
 ${SCHEMA_TEMPLATE}`;
 }
 
@@ -150,13 +90,49 @@ export const AI_ONBOARDING_PROMPT = buildPersonalizedAiPrompt(undefined, "existi
 
 const MAX_IMPORT_LENGTH = 15000;
 
-function extractJsonBlock(raw: string): string {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced && fenced[1]) {
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  nbsp: " ",
+  quot: '"',
+  apos: "'",
+  lt: "<",
+  gt: ">",
+  amp: "&",
+};
+
+/**
+ * Safely decodes HTML entities (e.g. `&#x20;`, `&#32;`, `&nbsp;`, `&quot;`, `&#39;`)
+ * using a pure lookup/code-point decoder — never parses or executes HTML.
+ */
+export function decodeHtmlEntities(input: string): string {
+  return input.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (full, entity: string) => {
+    if (entity.startsWith("#x") || entity.startsWith("#X")) {
+      const code = Number.parseInt(entity.slice(2), 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : full;
+    }
+    if (entity.startsWith("#")) {
+      const code = Number.parseInt(entity.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : full;
+    }
+    return NAMED_HTML_ENTITIES[entity.toLowerCase()] ?? full;
+  });
+}
+
+function normalizeRawJsonInput(raw: string): string {
+  // Normalize HTML-encoded whitespace/quotes and replace non-breaking spaces without touching backslashes.
+  const decoded = decodeHtmlEntities(raw).replace(/\u00a0/g, " ").trim();
+  const fenced = decoded.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fenced && fenced[1] !== undefined) {
     return fenced[1].trim();
   }
-  return trimmed;
+  const inlineFence = decoded.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (inlineFence && inlineFence[1] !== undefined) {
+    return inlineFence[1].trim();
+  }
+  return decoded;
 }
 
 function dedupeStrings(items: string[]): string[] {
@@ -173,30 +149,22 @@ function dedupeStrings(items: string[]): string[] {
   return result;
 }
 
-function toStringArray(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return dedupeStrings(value.filter((item): item is string => typeof item === "string"));
-  }
-  if (typeof value === "string") {
-    return dedupeStrings(value.split(","));
-  }
-  return [];
-}
-
 function normalizeExperienceLevel(
   value: unknown,
-): "" | "beginner" | "exploring" | "some_experience" | "experienced" {
-  if (typeof value !== "string") return "";
+): { ok: true; value: "" | "beginner" | "exploring" | "some_experience" | "experienced" } | { ok: false } {
+  if (value === undefined || value === null) return { ok: true, value: "" };
+  if (typeof value !== "string") return { ok: false };
   const normalized = value.trim().toLowerCase().replace(/\s+/g, "_");
   if (
+    normalized === "" ||
     normalized === "beginner" ||
     normalized === "exploring" ||
     normalized === "some_experience" ||
     normalized === "experienced"
   ) {
-    return normalized;
+    return { ok: true, value: normalized };
   }
-  return "";
+  return { ok: false };
 }
 
 export interface ParseResult {
@@ -212,6 +180,55 @@ export interface ParseFailure {
   error: string;
 }
 
+const STRING_FIELDS = [
+  "fullName",
+  "education",
+  "projects",
+  "workExperience",
+  "experience",
+  "careerGoals",
+  "goals",
+] as const;
+
+const ARRAY_FIELDS = [
+  "skills",
+  "careerInterests",
+  "interests",
+  "rolesAndCourses",
+  "preferredPaths",
+  "workingStyle",
+] as const;
+
+const ALLOWED_KEYS = new Set<string>([
+  ...STRING_FIELDS,
+  ...ARRAY_FIELDS,
+  "experienceLevel",
+]);
+
+function checkStringArrayField(
+  record: Record<string, unknown>,
+  key: string,
+): { ok: true; value: string[] } | { ok: false; error: string } {
+  const val = record[key];
+  if (val === undefined || val === null) return { ok: true, value: [] };
+  if (typeof val === "string") {
+    return { ok: true, value: dedupeStrings(val.split(",")) };
+  }
+  if (Array.isArray(val)) {
+    if (val.some((item) => typeof item !== "string")) {
+      return {
+        ok: false,
+        error: `Invalid field type for "${key}": all items must be strings.`,
+      };
+    }
+    return { ok: true, value: dedupeStrings(val as string[]) };
+  }
+  return {
+    ok: false,
+    error: `Invalid field type for "${key}": expected an array of strings or comma-separated text.`,
+  };
+}
+
 export function parseImportedProfile(raw: string): ParseResult | ParseFailure {
   if (!raw.trim()) {
     return { ok: false, error: "Paste the JSON response from your AI assistant first." };
@@ -224,53 +241,78 @@ export function parseImportedProfile(raw: string): ParseResult | ParseFailure {
     };
   }
 
+  const normalized = normalizeRawJsonInput(raw);
   let parsedUnknown: unknown;
   try {
-    parsedUnknown = JSON.parse(extractJsonBlock(raw));
-  } catch {
+    parsedUnknown = JSON.parse(normalized);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "check quotes, commas, and braces";
     return {
       ok: false,
-      error:
-        "Could not read valid JSON. Paste only the JSON object returned by your assistant, or edit manually.",
+      error: `Invalid JSON syntax (${detail}). Paste raw JSON only, or edit manually.`,
     };
   }
 
   if (!parsedUnknown || typeof parsedUnknown !== "object" || Array.isArray(parsedUnknown)) {
     return {
       ok: false,
-      error: "Expected a JSON object with profile fields (not a list or plain text).",
+      error: "Expected a JSON object with profile fields (not a list, number, or plain text).",
     };
   }
 
   const record = parsedUnknown as Record<string, unknown>;
-  const allowedKeys = new Set([
-    "fullName",
-    "education",
-    "skills",
-    "interests",
-    "careerInterests",
-    "goals",
-    "careerGoals",
-    "experience",
-    "workExperience",
-    "projects",
-    "preferredPaths",
-    "rolesAndCourses",
-    "workingStyle",
-    "experienceLevel",
-  ]);
-  const ignoredKeys = Object.keys(record).filter((k) => !allowedKeys.has(k));
+  const keys = Object.keys(record);
+  const recognizedKeys = keys.filter((k) => ALLOWED_KEYS.has(k));
+  const ignoredKeys = keys.filter((k) => !ALLOWED_KEYS.has(k));
 
-  const rawExp = record.experienceLevel;
-  const normalizedExp = normalizeExperienceLevel(rawExp);
-  const invalidExperienceIgnored =
-    typeof rawExp === "string" && rawExp.trim() !== "" && normalizedExp === "";
+  if (recognizedKeys.length === 0) {
+    return {
+      ok: false,
+      error:
+        "Missing required profile fields. Include fields such as education, skills, projects, workExperience, or careerGoals.",
+    };
+  }
+
+  // Validate string fields strictly
+  for (const field of STRING_FIELDS) {
+    const val = record[field];
+    if (val !== undefined && val !== null && typeof val !== "string") {
+      return {
+        ok: false,
+        error: `Invalid field type for "${field}": expected a string.`,
+      };
+    }
+  }
+
+  // Validate array fields strictly
+  const skillsRes = checkStringArrayField(record, "skills");
+  if (!skillsRes.ok) return skillsRes;
+
+  const interestsKey = record.careerInterests !== undefined ? "careerInterests" : "interests";
+  const interestsRes = checkStringArrayField(record, interestsKey);
+  if (!interestsRes.ok) return interestsRes;
+
+  const rolesKey = record.rolesAndCourses !== undefined ? "rolesAndCourses" : "preferredPaths";
+  const rolesRes = checkStringArrayField(record, rolesKey);
+  if (!rolesRes.ok) return rolesRes;
+
+  const styleRes = checkStringArrayField(record, "workingStyle");
+  if (!styleRes.ok) return styleRes;
+
+  // Validate experienceLevel strictly
+  const expCheck = normalizeExperienceLevel(record.experienceLevel);
+  if (!expCheck.ok) {
+    return {
+      ok: false,
+      error: `Invalid experienceLevel value. Allowed values are: "", "beginner", "exploring", "some_experience", or "experienced".`,
+    };
+  }
 
   const candidate = {
     fullName: typeof record.fullName === "string" ? record.fullName : "",
     education: typeof record.education === "string" ? record.education : "",
-    skills: toStringArray(record.skills),
-    interests: toStringArray(record.careerInterests ?? record.interests),
+    skills: skillsRes.value,
+    interests: interestsRes.value,
     goals:
       typeof record.careerGoals === "string"
         ? record.careerGoals
@@ -284,16 +326,18 @@ export function parseImportedProfile(raw: string): ParseResult | ParseFailure {
           ? record.experience
           : "",
     projects: typeof record.projects === "string" ? record.projects : "",
-    preferredPaths: toStringArray(record.rolesAndCourses ?? record.preferredPaths),
-    workingStyle: toStringArray(record.workingStyle),
-    experienceLevel: normalizedExp,
+    preferredPaths: rolesRes.value,
+    workingStyle: styleRes.value,
+    experienceLevel: expCheck.value,
   };
 
   const validated = profileDraftSchema.safeParse(candidate);
   if (!validated.success) {
+    const firstIssue = validated.error.issues[0];
+    const path = firstIssue?.path.join(".") || "profile";
     return {
       ok: false,
-      error: "Some fields exceeded length limits or had invalid formats. Review and try again.",
+      error: `Invalid value for "${path}": ${firstIssue?.message ?? "check length limits."}`,
     };
   }
 
@@ -315,6 +359,6 @@ export function parseImportedProfile(raw: string): ParseResult | ParseFailure {
     data: d,
     detectedFields,
     ignoredKeys,
-    invalidExperienceIgnored,
+    invalidExperienceIgnored: false,
   };
 }
