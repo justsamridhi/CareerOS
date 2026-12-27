@@ -23,6 +23,13 @@ beforeAll(() => {
 
 const LazyArchitectureView = lazy(() => import("../RepoArchitectureView"));
 
+// Ensure the real lazy module (including @xyflow/react and its stylesheet) has finished
+// Vitest's initial transform before the assertion window starts, without mocking it.
+beforeAll(async () => {
+  const mod = await import("../RepoArchitectureView");
+  expect(typeof mod.default).toBe("function");
+});
+
 const sampleAnalysis: RepoAnalysisDetailDto = {
   id: "arch-1",
   repoUrl: "https://github.com/acme/careeros",

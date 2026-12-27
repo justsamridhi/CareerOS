@@ -6,8 +6,12 @@ export const SARVAM_DOC_AI_BASE = "https://api.sarvam.ai/doc-ai/v1";
 
 export type SarvamErrorCode =
   | "AI_NOT_CONFIGURED"
+  | "QUOTA_EXHAUSTED"
+  | "AUTH_ERROR"
+  | "BAD_REQUEST"
   | "TIMEOUT"
   | "RATE_LIMITED"
+  | "UPSTREAM_ERROR"
   | "HTTP_ERROR"
   | "NETWORK_ERROR"
   | "INVALID_JSON";
@@ -66,6 +70,27 @@ async function executeSarvamFetch<T>(
         signal: controller.signal,
       });
 
+      if (response.status === 402) {
+        const rawErr = await response.text().catch(() => "");
+        const snippet = rawErr.replace(/[\r\n]+/g, " ").slice(0, 300);
+        console.warn("[sarvam] HTTP 402 quota exhausted", { status: 402, errorBody: snippet });
+        return { ok: false, code: "QUOTA_EXHAUSTED", status: 402, errorBody: snippet };
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        const rawErr = await response.text().catch(() => "");
+        const snippet = rawErr.replace(/[\r\n]+/g, " ").slice(0, 300);
+        console.warn("[sarvam] HTTP auth error", { status: response.status, errorBody: snippet });
+        return { ok: false, code: "AUTH_ERROR", status: response.status, errorBody: snippet };
+      }
+
+      if (response.status === 400) {
+        const rawErr = await response.text().catch(() => "");
+        const snippet = rawErr.replace(/[\r\n]+/g, " ").slice(0, 300);
+        console.warn("[sarvam] HTTP 400 bad request", { status: 400, errorBody: snippet });
+        return { ok: false, code: "BAD_REQUEST", status: 400, errorBody: snippet };
+      }
+
       if (response.status === 429) {
         const rawErr = await response.text().catch(() => "");
         const snippet = rawErr.replace(/[\r\n]+/g, " ").slice(0, 300);
@@ -80,8 +105,10 @@ async function executeSarvamFetch<T>(
           await sleep(computeBackoffMs(attempt));
           continue;
         }
-        console.warn("[sarvam] HTTP error", { status: response.status, errorBody: snippet });
-        return { ok: false, code: "HTTP_ERROR", status: response.status, errorBody: snippet };
+        const code: SarvamErrorCode =
+          response.status >= 500 && response.status < 600 ? "UPSTREAM_ERROR" : "HTTP_ERROR";
+        console.warn("[sarvam] HTTP error", { status: response.status, code, errorBody: snippet });
+        return { ok: false, code, status: response.status, errorBody: snippet };
       }
 
       try {
@@ -237,9 +264,12 @@ export async function callSarvam105b(
         code: res.code,
         status: res.status,
       });
-      // Do not retry permanent 4xx errors, rate limits, or missing configuration.
+      // Do not retry permanent 4xx errors, quota exhaustion, auth errors, or rate limits.
       if (
         res.code === "AI_NOT_CONFIGURED" ||
+        res.code === "QUOTA_EXHAUSTED" ||
+        res.code === "AUTH_ERROR" ||
+        res.code === "BAD_REQUEST" ||
         res.code === "RATE_LIMITED" ||
         (typeof res.status === "number" && res.status >= 400 && res.status < 500)
       ) {
@@ -276,4 +306,177 @@ export async function callSarvam105b(
   }
 
   return { ok: false, code: "EMPTY_OR_TRUNCATED" };
+}
+
+export interface ConversationMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface CallSarvamConversationParams {
+  label: string;
+  messages: ConversationMessage[];
+  maxTokens?: number;
+  temperature?: number;
+  timeoutMs?: number;
+}
+
+/**
+ * Multi-turn conversational caller for sarvam-105b-conversations (32K context).
+ * Omits reasoning_effort because sarvam-105b-conversations runs with reasoning off only.
+ * Never logs API keys, messages, or personal user content.
+ */
+export async function callSarvamConversation(
+  params: CallSarvamConversationParams,
+): Promise<{ ok: true; content: string; model: string } | { ok: false; code: string }> {
+  const model = env.SARVAM_CONVERSATION_MODEL;
+  const maxTokens = Math.min(2048, Math.max(64, params.maxTokens ?? 512));
+  const payload: Record<string, unknown> = {
+    model,
+    max_tokens: maxTokens,
+    messages: params.messages,
+  };
+  if (typeof params.temperature === "number") {
+    payload.temperature = params.temperature;
+  }
+
+  const res = await postSarvamJson<Sarvam105bChatResponse>(
+    SARVAM_CHAT_ENDPOINT,
+    payload,
+    params.timeoutMs ?? 25_000,
+    1,
+  );
+
+  if (!res.ok) {
+    console.warn(`[sarvam-conv:${params.label}] failed`, {
+      code: res.code,
+      status: res.status,
+    });
+    return { ok: false, code: res.code };
+  }
+
+  const choice = res.data.choices?.[0];
+  const content = choice?.message?.content?.trim() ?? "";
+  const finishReason = choice?.finish_reason ?? null;
+
+  console.info(`[sarvam-conv:${params.label}] ok`, {
+    model,
+    finish_reason: finishReason,
+    usage: res.data.usage ?? null,
+    contentEmpty: !content,
+  });
+
+  if (!content) {
+    return { ok: false, code: "EMPTY_CONTENT" };
+  }
+
+  return { ok: true, content, model };
+}
+
+/**
+ * Shared safe JSON parser for LLM responses.
+ * Handles raw JSON objects/arrays, Markdown code fences, and brief surrounding text.
+ * Never turns empty or malformed output into a successful result.
+ */
+export function parseSarvamJsonClean(
+  raw: string,
+): { ok: true; data: unknown } | { ok: false; code: "EMPTY_CONTENT" | "INVALID_AI_OUTPUT" } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, code: "EMPTY_CONTENT" };
+
+  const unfenced = trimmed
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
+
+  try {
+    return { ok: true, data: JSON.parse(unfenced) };
+  } catch {
+    // Try extracting the outermost JSON object or array if wrapped in prose.
+    const firstObj = unfenced.indexOf("{");
+    const lastObj = unfenced.lastIndexOf("}");
+    const firstArr = unfenced.indexOf("[");
+    const lastArr = unfenced.lastIndexOf("]");
+
+    const objCandidate =
+      firstObj !== -1 && lastObj > firstObj ? unfenced.slice(firstObj, lastObj + 1) : null;
+    const arrCandidate =
+      firstArr !== -1 && lastArr > firstArr ? unfenced.slice(firstArr, lastArr + 1) : null;
+
+    const candidates =
+      objCandidate && arrCandidate
+        ? firstObj < firstArr
+          ? [objCandidate, arrCandidate]
+          : [arrCandidate, objCandidate]
+        : [objCandidate, arrCandidate].filter((c): c is string => Boolean(c));
+
+    for (const candidate of candidates) {
+      try {
+        return { ok: true, data: JSON.parse(candidate) };
+      } catch {
+        // continue checking next candidate
+      }
+    }
+
+    return { ok: false, code: "INVALID_AI_OUTPUT" };
+  }
+}
+
+/**
+ * Consistent safe HTTP status & user-facing message mapping for Sarvam failures.
+ * Never exposes API keys, request headers, or sensitive provider payloads.
+ */
+export function mapSarvamErrorToHttp(code: string): { status: number; message: string } {
+  switch (code) {
+    case "AI_NOT_CONFIGURED":
+      return {
+        status: 503,
+        message: "AI service is not configured on the server right now.",
+      };
+    case "QUOTA_EXHAUSTED":
+      return {
+        status: 402,
+        message: "Sarvam AI credits are currently exhausted. Please try again later.",
+      };
+    case "AUTH_ERROR":
+      return {
+        status: 502,
+        message: "AI service credentials could not be verified on the server.",
+      };
+    case "BAD_REQUEST":
+      return {
+        status: 400,
+        message: "The request could not be processed with the selected options.",
+      };
+    case "RATE_LIMITED":
+      return {
+        status: 429,
+        message: "Sarvam AI rate limit reached. Please try again shortly.",
+      };
+    case "TIMEOUT":
+      return {
+        status: 504,
+        message: "The AI service took too long to respond. Please try again.",
+      };
+    case "UPSTREAM_ERROR":
+    case "NETWORK_ERROR":
+      return {
+        status: 502,
+        message: "Sarvam AI is temporarily unavailable. Please try again in a moment.",
+      };
+    case "INVALID_AI_OUTPUT":
+    case "INVALID_JSON":
+    case "EMPTY_CONTENT":
+    case "EMPTY_OR_TRUNCATED":
+    case "EMPTY_AUDIO":
+      return {
+        status: 502,
+        message: "The AI service returned an incomplete response. Please try again.",
+      };
+    default:
+      return {
+        status: 502,
+        message: "Could not reach the AI service right now. Please try again.",
+      };
+  }
 }
