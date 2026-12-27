@@ -5,6 +5,11 @@ import { authApi } from "../services/authApi";
 import { useCareerStore } from "../store/useCareerStore";
 import { BrandLogo } from "./BrandLogo";
 import { LiquidGlassBackground } from "./LiquidGlassBackground";
+import {
+  bugReportMailto,
+  buildMailtoUrl,
+  helpRequestMailto,
+} from "../utils/contactEmail";
 
 interface DashboardShellProps {
   children: ReactNode;
@@ -18,19 +23,21 @@ const NAV_LINKS = [
   { label: "Profile", to: "/onboarding" },
 ] as const;
 
-const FOOTER_LINKS = [
-  { label: "Connect with Us", to: "/#contact" },
-  { label: "About Us", to: "/#about" },
-  { label: "Career Explorer", to: "/workspace?tab=explorer" },
-  { label: "Home", to: "/" },
-  { label: "Credits", to: "#credits" },
-  { label: "Help Center", to: "#help-center" },
-  { label: "Summons Notices", to: "#summons-notices" },
-  { label: "Report Issues", to: "#report-issues" },
-  { label: "Privacy Policy", to: "#privacy-policy" },
-  { label: "Terms and Conditions", to: "#terms-and-conditions" },
-  { label: "Trust & Safety", to: "#trust-and-safety" },
-] as const;
+function getFooterLinks(currentPath: string) {
+  return [
+    { label: "Connect with Us", to: "/#contact" },
+    { label: "About Us", to: "/dashboard" },
+    { label: "Career Explorer", to: "/workspace?tab=explorer" },
+    { label: "Home", to: "/" },
+    { label: "Credits", to: buildMailtoUrl("CareerOS - Credits & Attribution Enquiry") },
+    { label: "Help Center", to: helpRequestMailto() },
+    { label: "Summons Notices", to: buildMailtoUrl("CareerOS - Summons / Legal Notice Enquiry") },
+    { label: "Report Issues", to: bugReportMailto(currentPath) },
+    { label: "Privacy Policy", to: buildMailtoUrl("CareerOS - Privacy Policy Request") },
+    { label: "Terms and Conditions", to: buildMailtoUrl("CareerOS - Terms and Conditions Request") },
+    { label: "Trust & Safety", to: buildMailtoUrl("CareerOS - Trust & Safety Enquiry") },
+  ] as const;
+}
 
 export function DashboardShell({ children }: DashboardShellProps) {
   const location = useLocation();
@@ -200,8 +207,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
       <footer className="relative z-10 border-t border-[#0B2545]/10 bg-[#FAF6F0]/75 py-8 backdrop-blur-xs">
         <div className="mx-auto max-w-6xl space-y-5 px-4 text-xs text-[#45515E] sm:px-8">
           <nav aria-label="Footer links" className="flex flex-wrap gap-x-5 gap-y-2.5">
-            {FOOTER_LINKS.map((item) =>
-              item.to.startsWith("#") ? (
+            {getFooterLinks(location.pathname).map((item) =>
+              item.to.startsWith("mailto:") ? (
                 <a
                   key={item.label}
                   href={item.to}

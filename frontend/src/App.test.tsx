@@ -74,10 +74,23 @@ describe("CareerOS frontend pages", () => {
     fireEvent.click(screen.getByRole("button", { name: /How do I get started\?/i }));
     expect(screen.getByText(/Profile setup is optional/i)).toBeInTheDocument();
 
-    expect(screen.getByRole("button", { name: /Coming soon/i })).toBeDisabled();
-    expect(
-      screen.getByText(/submission is disabled until the backend is live/i),
-    ).toBeInTheDocument();
+    // Validate empty question submission
+    fireEvent.click(screen.getByRole("button", { name: /Open Email Draft/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/enter your question/i);
+
+    // Valid submission builds an encoded mailto draft notice without claiming it was sent
+    fireEvent.change(screen.getByLabelText(/Your question/i), {
+      target: { value: "How do I start with RepoLens?" },
+    });
+    fireEvent.change(screen.getByLabelText(/Email \(optional\)/i), {
+      target: { value: "learner@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Open Email Draft/i }));
+    expect(screen.getByRole("status")).toHaveTextContent(/does not send it automatically/i);
+    expect(screen.getByRole("link", { name: /Open draft again/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("mailto:guptasamridhi242@gmail.com"),
+    );
   });
 
   it("switches between Sign In and Sign Up tabs on /auth and handles server errors honestly", async () => {
@@ -514,10 +527,11 @@ describe("CareerOS frontend pages", () => {
       screen.getByRole("heading", { name: /Meet your CareerOS AI Companion/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Career Vault" })).toBeInTheDocument();
-    expect(screen.getByText("Career exploration and recommendations")).toBeInTheDocument();
+    expect(screen.getByText("Voice-first AI Companion across 11 Indian languages")).toBeInTheDocument();
     expect(screen.getByText("Resumes, certificates and project documents")).toBeInTheDocument();
-    expect(screen.getAllByText("Coming soon")).toHaveLength(2);
-    expect(screen.getAllByText("Live")).toHaveLength(2);
+    expect(screen.getAllByText("Coming soon")).toHaveLength(1);
+    expect(screen.queryByText("Live")).not.toBeInTheDocument();
+    expect(screen.queryByText("Preview")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open Companion/i })).toHaveAttribute(
       "href",
       "/companion",
