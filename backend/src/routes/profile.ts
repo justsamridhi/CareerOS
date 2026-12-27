@@ -5,7 +5,10 @@ import { csrfOriginCheck, requireAuth, type AuthenticatedRequest } from "../midd
 import { AppError } from "../middleware/errorHandler.js";
 import { CareerRoleModel } from "../models/CareerRole.js";
 import { UserModel, normalizeProfile } from "../models/User.js";
-import { extractProfileWithSarvam } from "../services/profileImportSarvam.js";
+import {
+  extractProfileWithSarvam,
+  mapProfileImportError,
+} from "../services/profileImportSarvam.js";
 import { updateProfileSchema } from "../validators/profile.js";
 
 export const profileRouter = Router();
@@ -45,11 +48,8 @@ profileRouter.post("/import-ai", profileImportLimiter, async (req: Authenticated
   const input = importAiBodySchema.parse(req.body);
   const extracted = await extractProfileWithSarvam(input.rawText);
   if (!extracted.ok) {
-    throw new AppError(
-      502,
-      extracted.code,
-      "Sarvam AI could not extract your profile right now. Please try again or continue manually.",
-    );
+    const mapped = mapProfileImportError(extracted.code);
+    throw new AppError(mapped.status, extracted.code, mapped.message);
   }
 
   res.status(200).json({

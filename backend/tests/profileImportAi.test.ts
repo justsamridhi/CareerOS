@@ -2,7 +2,10 @@ import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import * as sarvamClient from "../src/services/sarvamClient.js";
-import { extractProfileWithSarvam } from "../src/services/profileImportSarvam.js";
+import {
+  extractProfileWithSarvam,
+  mapProfileImportError,
+} from "../src/services/profileImportSarvam.js";
 
 describe("Sarvam AI Profile Import", () => {
   const app = createApp();
@@ -64,6 +67,15 @@ describe("Sarvam AI Profile Import", () => {
 
     const badJsonRes = await extractProfileWithSarvam("Some career notes here.");
     expect(badJsonRes).toEqual({ ok: false, code: "INVALID_AI_OUTPUT" });
+  });
+
+  it("maps Sarvam failure codes to distinct HTTP statuses and actionable messages", () => {
+    expect(mapProfileImportError("AI_NOT_CONFIGURED").status).toBe(503);
+    expect(mapProfileImportError("RATE_LIMITED").status).toBe(429);
+    expect(mapProfileImportError("TIMEOUT").status).toBe(504);
+    expect(mapProfileImportError("EMPTY_OR_TRUNCATED").status).toBe(502);
+    expect(mapProfileImportError("INVALID_AI_OUTPUT").status).toBe(502);
+    expect(mapProfileImportError("HTTP_ERROR").status).toBe(502);
   });
 });
 
