@@ -14,11 +14,11 @@ export const profileDraftSchema = z.object({
   fullName: z.string().trim().max(100).default(""),
   education: z.string().trim().max(160).default(""),
   skills: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
-  interests: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  interests: z.array(z.string().trim().min(1).max(80)).max(15).default([]),
   goals: z.string().trim().max(600).default(""),
   experience: z.string().trim().max(1000).default(""),
   projects: z.string().trim().max(1000).default(""),
-  preferredPaths: z.array(z.string().trim().min(1).max(80)).max(15).default([]),
+  preferredPaths: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
   workingStyle: z.array(z.string().trim().min(1).max(80)).max(15).default([]),
   experienceLevel: z.enum(SUPPORTED_EXPERIENCE_LEVELS).default(""),
 });

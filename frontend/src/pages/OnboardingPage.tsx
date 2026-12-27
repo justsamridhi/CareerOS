@@ -138,6 +138,7 @@ export function OnboardingPage() {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
   const [rawPaste, setRawPaste] = useState("");
+  const [analyzingAi, setAnalyzingAi] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [parseValidHint, setParseValidHint] = useState<string | null>(null);
   const [importedReviewOpen, setImportedReviewOpen] = useState(false);
@@ -244,42 +245,78 @@ export function OnboardingPage() {
     }
   };
 
-  const applyImportedResult = (raw: string) => {
-    const result = parseImportedProfile(raw);
-    if (!result.ok) {
-      setParseValidHint(null);
-      setParseError(result.error);
-      return;
-    }
-
-    setParseError(null);
+  const applyExtractedFields = (ext: {
+    education: string;
+    skills: string[];
+    interests: string[];
+    preferredPaths: string[];
+    workingStyle: string[];
+    experienceLevel: ExperienceLevel;
+    projects: string;
+    experience: string;
+    goals: string;
+  }) => {
     // Preserve existing values — never overwrite with empty AI values or duplicate list items.
     setDraft((prev) => ({
       ...prev,
-      education: prev.education.trim() ? prev.education : result.data.education,
-      skillsInput: mergeUnique(splitList(prev.skillsInput), result.data.skills).join(", "),
-      careerInterests: mergeUnique(prev.careerInterests, result.data.interests),
-      rolesAndCourses: mergeUnique(prev.rolesAndCourses, result.data.preferredPaths),
-      workingStyle: mergeUnique(prev.workingStyle, result.data.workingStyle),
-      experienceLevel: prev.experienceLevel || result.data.experienceLevel,
-      projects: prev.projects.trim() ? prev.projects : result.data.projects,
-      workExperience: prev.workExperience.trim() ? prev.workExperience : result.data.experience,
-      primaryGoal: prev.primaryGoal.trim() ? prev.primaryGoal : result.data.goals,
+      education: prev.education.trim() ? prev.education : ext.education,
+      skillsInput: mergeUnique(splitList(prev.skillsInput), ext.skills).join(", "),
+      careerInterests: mergeUnique(prev.careerInterests, ext.interests),
+      rolesAndCourses: mergeUnique(prev.rolesAndCourses, ext.preferredPaths),
+      workingStyle: mergeUnique(prev.workingStyle, ext.workingStyle),
+      experienceLevel: prev.experienceLevel || ext.experienceLevel,
+      projects: prev.projects.trim() ? prev.projects : ext.projects,
+      workExperience: prev.workExperience.trim() ? prev.workExperience : ext.experience,
+      primaryGoal: prev.primaryGoal.trim() ? prev.primaryGoal : ext.goals,
     }));
-
-    setParseValidHint(`Ready to review — ${result.detectedFields} field${result.detectedFields === 1 ? "" : "s"} detected.`);
-    setReviewNotice(
-      result.ignoredKeys.length > 0
-        ? `Ignored unrecognized keys: ${result.ignoredKeys.join(", ")}.`
-        : null,
-    );
     setImportedReviewOpen(true);
   };
 
-  const handleParsePaste = () => {
+  const handleAnalyzeWithSarvam = async () => {
+    const trimmed = rawPaste.trim();
+    if (trimmed.length < 5) {
+      setParseError("Paste the response from ChatGPT or Claude (text, Markdown, or JSON) first.");
+      return;
+    }
+
+    setAnalyzingAi(true);
     setParseError(null);
+    setParseValidHint(null);
     setReviewNotice(null);
-    applyImportedResult(rawPaste);
+
+    const res = await profileApi.importProfileWithAi(trimmed);
+    setAnalyzingAi(false);
+
+    if (!res.ok) {
+      if (res.status === 401) {
+        resetSession();
+        navigate("/auth?mode=signin", { replace: true });
+        return;
+      }
+      // Graceful local fallback only if the user pasted valid JSON directly.
+      const localCheck = parseImportedProfile(trimmed);
+      if (localCheck.ok) {
+        applyExtractedFields(localCheck.data);
+        setReviewNotice("Loaded from your JSON directly (Sarvam AI was unavailable).");
+        return;
+      }
+      setParseError(res.message);
+      return;
+    }
+
+    const p = res.data.profile;
+    applyExtractedFields({
+      education: p.education,
+      skills: p.skills,
+      interests: p.careerInterests,
+      preferredPaths: p.rolesAndCourses,
+      workingStyle: p.workingStyle,
+      experienceLevel: p.experienceLevel,
+      projects: p.projects,
+      experience: p.workExperience,
+      goals: p.careerGoals,
+    });
+    setParseValidHint("Profile extracted with Sarvam AI. Review below, edit anything, and click Import Profile.");
   };
 
   const combinedInterests = [
@@ -296,17 +333,20 @@ export function OnboardingPage() {
     setApiError(null);
 
     const skills = splitList(draft.skillsInput);
+    const trimmedGoal = draft.primaryGoal.trim();
     const result = await profileApi.updateProfile({
-      careerInterests: draft.careerInterests,
-      customInterest: draft.customInterest.trim(),
-      rolesAndCourses: combinedRoles,
-      primaryGoal: draft.primaryGoal,
+      careerInterests: draft.careerInterests.slice(0, 15),
+      customInterest: draft.customInterest.trim().slice(0, 100),
+      rolesAndCourses: combinedRoles.slice(0, 20),
+      // Keep primaryGoal within backend max(160) while storing the full text in careerGoals (max 600).
+      primaryGoal: trimmedGoal.slice(0, 160),
+      careerGoals: trimmedGoal.slice(0, 600),
       experienceLevel: draft.experienceLevel,
-      workingStyle: draft.workingStyle,
-      skills,
-      education: draft.education.trim(),
-      projects: draft.projects.trim(),
-      workExperience: draft.workExperience.trim(),
+      workingStyle: draft.workingStyle.slice(0, 15),
+      skills: skills.slice(0, 30),
+      education: draft.education.trim().slice(0, 160),
+      projects: draft.projects.trim().slice(0, 1000),
+      workExperience: draft.workExperience.trim().slice(0, 1000),
       onboardingStatus: "completed",
     });
 
@@ -499,27 +539,21 @@ export function OnboardingPage() {
                 {copyError && <p className="text-xs text-amber-700">{copyError}</p>}
               </div>
 
-              {/* 2. Paste AI Response (auto-parses & opens Review Profile) */}
+              {/* 2. Paste AI Response (accepts plain text, Markdown, or JSON) */}
               <div>
                 <label htmlFor="ai-json-paste" className="block text-xs font-semibold text-[#0B2545]">
-                  Paste AI Response
+                  Paste AI Response (text, Markdown, or JSON)
                 </label>
                 <textarea
                   id="ai-json-paste"
                   rows={4}
                   value={rawPaste}
                   onChange={(e) => {
-                    const next = e.target.value;
-                    setRawPaste(next);
-                    if (!next.trim()) {
-                      setParseError(null);
-                      setParseValidHint(null);
-                      return;
-                    }
-                    applyImportedResult(next);
+                    setRawPaste(e.target.value);
+                    if (parseError) setParseError(null);
                   }}
-                  placeholder='{"education": "", "skills": [], "projects": "", "workExperience": "", "careerGoals": "", "careerInterests": [], "rolesAndCourses": [], "workingStyle": [], "experienceLevel": ""}'
-                  className={`${inputClass} font-mono text-xs`}
+                  placeholder="Paste anything ChatGPT or Claude returned about your background, skills, projects, and goals…"
+                  className={`${inputClass} text-xs`}
                 />
                 {parseValidHint && (
                   <p role="status" className="mt-1.5 text-xs font-medium text-emerald-700">
@@ -673,22 +707,34 @@ export function OnboardingPage() {
               {/* Actions */}
               <div className="flex flex-wrap items-center gap-3">
                 {importedReviewOpen ? (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSaveProfile()}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#2E6F9E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#0B2545] disabled:opacity-55"
-                  >
-                    {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                    <span>{saving ? "Importing…" : "Import Profile"}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSaveProfile()}
+                      className="inline-flex items-center gap-2 rounded-full bg-[#2E6F9E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#0B2545] disabled:opacity-55"
+                    >
+                      {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                      <span>{saving ? "Importing…" : "Import Profile"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={analyzingAi}
+                      onClick={() => void handleAnalyzeWithSarvam()}
+                      className="rounded-full border border-[#2E6F9E]/30 bg-white px-4 py-2 text-xs font-medium text-[#2E6F9E] hover:bg-[#DCEBF5]/40 disabled:opacity-55"
+                    >
+                      {analyzingAi ? "Analyzing…" : "Re-analyze"}
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
-                    onClick={handleParsePaste}
-                    className="rounded-full bg-[#2E6F9E] px-5 py-2 text-xs font-semibold text-white hover:bg-[#0B2545]"
+                    disabled={analyzingAi || !rawPaste.trim()}
+                    onClick={() => void handleAnalyzeWithSarvam()}
+                    className="inline-flex items-center gap-2 rounded-full bg-[#2E6F9E] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#0B2545] disabled:opacity-55"
                   >
-                    Review Profile
+                    {analyzingAi && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>{analyzingAi ? "Analyzing with Sarvam AI…" : "Analyze with Sarvam AI"}</span>
                   </button>
                 )}
                 <button

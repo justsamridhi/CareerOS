@@ -97,6 +97,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<Profile
   return { ok: true, data: body.data };
 }
 
+export interface ExtractedProfileDto {
+  education: string;
+  skills: string[];
+  projects: string;
+  workExperience: string;
+  careerGoals: string;
+  careerInterests: string[];
+  rolesAndCourses: string[];
+  workingStyle: string[];
+  experienceLevel: ExperienceLevel;
+}
+
 export const profileApi = {
   getProfile() {
     return request<ProfilePayloadResponse>("/api/v1/profile", {
@@ -108,6 +120,13 @@ export const profileApi = {
     return request<ProfilePayloadResponse>("/api/v1/profile", {
       method: "PUT",
       body: JSON.stringify(payload),
+    });
+  },
+
+  importProfileWithAi(rawText: string) {
+    return request<{ profile: ExtractedProfileDto; model: string }>("/api/v1/profile/import-ai", {
+      method: "POST",
+      body: JSON.stringify({ rawText }),
     });
   },
 };
