@@ -75,11 +75,10 @@ services:
       - key: VITE_API_BASE_URL
         value: ""
     routes:
-      # REQUIRED: Replace with the exact hostname Render assigns to careeros-backend
-      # (Render may append a random suffix if careeros-backend.onrender.com is taken).
+      # Exact deployed Render backend hostname (preserves same-origin /api/* cookies).
       - type: rewrite
         source: /api/*
-        destination: https://careeros-backend.onrender.com/api/*
+        destination: https://careeros-backend-87vk.onrender.com/api/*
       - type: rewrite
         source: /*
         destination: /index.html
