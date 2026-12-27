@@ -13,6 +13,8 @@ import { healthRouter } from "./routes/health.js";
 import { jobsRouter } from "./routes/jobs.js";
 import { profileRouter } from "./routes/profile.js";
 import { repolensRouter } from "./modules/repolens/repolens.routes.js";
+import { brandRouter } from "./modules/brand/brand.routes.js";
+import { companionRouter } from "./modules/companion/companion.routes.js";
 import { speakFlowCoreRouter } from "./modules/speakflow/core/speakFlowCore.routes.js";
 import { communityRouter } from "./modules/speakflow/community/community.routes.js";
 import { debateRouter } from "./modules/speakflow/debate/debate.routes.js";
@@ -59,9 +61,13 @@ export function createApp() {
   // Endpoint-scoped JSON parsers for audio uploads MUST run BEFORE the global 1MB parser.
   // Once parsed, Express skips subsequent body-parser invocations on the same request.
   const repolensAudioParser = express.json({ limit: "4mb" });
+  const companionAudioParser = express.json({ limit: "8mb" });
   const speakflowTranscribeParser = express.json({ limit: "12mb" });
   app.post("/api/v1/repolens/analyses/:id/answer", repolensAudioParser);
   app.post("/api/v1/repolens/analyses/:id/pitch-feedback", repolensAudioParser);
+  app.post("/api/v1/companion/sessions/:id/voice", companionAudioParser);
+  app.post("/api/v1/companion/progress/:exerciseId/voice", companionAudioParser);
+  app.post("/api/v1/brand/progress/:activityId/voice", companionAudioParser);
   app.post("/api/v1/speakflow/sessions/:id/transcribe", speakflowTranscribeParser);
 
   app.use(express.json({ limit: "1mb" }));
@@ -76,6 +82,8 @@ export function createApp() {
   app.use("/api/v1/jobs", jobsRouter);
   app.use("/api/v1/applications", applicationsRouter);
   app.use("/api/v1/repolens", repolensRouter);
+  app.use("/api/v1/brand", brandRouter);
+  app.use("/api/v1/companion", companionRouter);
   app.use("/api/v1/speakflow/soft-skills", softSkillsRouter);
   app.use("/api/v1/speakflow/community", communityRouter);
   app.use("/api/v1/speakflow/vocabulary", vocabularyRouter);

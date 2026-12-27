@@ -225,14 +225,14 @@ export function DashboardPage() {
                     <Sparkles className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <span className="rounded-full border border-[#2E6F9E]/20 bg-white/75 px-3 py-1 text-xs font-semibold text-[#2E6F9E]">
-                    Coming soon
+                    Live
                   </span>
                 </div>
                 <h2 className="mt-5 text-[1.4rem] font-semibold tracking-tight text-[#0B2545]">
                   Meet your CareerOS AI Companion
                 </h2>
                 <p className="mt-2 text-[15px] leading-relaxed text-[#3D4A57]">
-                  Get guidance, organise your career profile and make your next move with clarity.
+                  Practise interviews, polish answers and speak naturally in supported Indian languages.
                 </p>
 
                 <ul className="mt-5 space-y-2.5 text-sm text-[#1E242B]">
@@ -248,13 +248,29 @@ export function DashboardPage() {
                 </ul>
               </div>
 
-              <p className="mt-6 border-t border-[#2E6F9E]/18 pt-4 text-xs leading-relaxed text-[#3D4A57]">
-                You can still use the optional copy-paste assistant in{" "}
-                <Link to="/onboarding" className="font-semibold text-[#2E6F9E] hover:underline">
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#2E6F9E]/18 pt-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to="/companion"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0B2545] px-4 py-2 text-xs font-semibold text-[#FAF6F0] transition-colors hover:bg-[#2E6F9E] focus-visible:ring-2 focus-visible:ring-[#2E6F9E] focus-visible:outline-none"
+                  >
+                    <span>Open Companion</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to="/brand-builder"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#2E6F9E]/30 bg-white/80 px-3.5 py-2 text-xs font-semibold text-[#2E6F9E] transition-colors hover:bg-[#DCEBF5]/50"
+                  >
+                    <span>Brand Builder</span>
+                  </Link>
+                </div>
+                <Link
+                  to="/onboarding"
+                  className="text-xs font-semibold text-[#2E6F9E] hover:underline"
+                >
                   Profile setup
                 </Link>
-                .
-              </p>
+              </div>
             </section>
 
             {/* D. Career Vault */}

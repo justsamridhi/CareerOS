@@ -516,8 +516,12 @@ describe("CareerOS frontend pages", () => {
     expect(screen.getByRole("heading", { name: "Career Vault" })).toBeInTheDocument();
     expect(screen.getByText("Career exploration and recommendations")).toBeInTheDocument();
     expect(screen.getByText("Resumes, certificates and project documents")).toBeInTheDocument();
-    expect(screen.getAllByText("Coming soon")).toHaveLength(3);
-    expect(screen.getByText("Live")).toBeInTheDocument();
+    expect(screen.getAllByText("Coming soon")).toHaveLength(2);
+    expect(screen.getAllByText("Live")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: /Open Companion/i })).toHaveAttribute(
+      "href",
+      "/companion",
+    );
     expect(screen.queryByText(/Sarvam/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Mayura/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/backend storage/i)).not.toBeInTheDocument();

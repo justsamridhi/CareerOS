@@ -18,6 +18,12 @@ const DashboardPage = lazy(() =>
 const WorkspacePage = lazy(() =>
   import("./pages/WorkspacePage").then((m) => ({ default: m.WorkspacePage })),
 );
+const CompanionPage = lazy(() =>
+  import("./pages/CompanionPage").then((m) => ({ default: m.CompanionPage })),
+);
+const BrandBuilderPage = lazy(() =>
+  import("./pages/BrandBuilderPage").then((m) => ({ default: m.BrandBuilderPage })),
+);
 
 function PageFallback() {
   return (
@@ -71,6 +77,22 @@ export function App() {
             }
           />
           <Route path="/workspace" element={<WorkspacePage />} />
+          <Route
+            path="/companion"
+            element={
+              <ProtectedRoute>
+                <CompanionPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/brand-builder"
+            element={
+              <ProtectedRoute>
+                <BrandBuilderPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
