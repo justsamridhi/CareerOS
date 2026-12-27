@@ -385,9 +385,21 @@ export const repolensApi = {
       transcript?: string;
     },
   ) {
-    return request<{ attempt: DefenceAttemptDto }>(
+    return request<{ attempt: DefenceAttemptDto; followUpQuestion?: string | null }>(
       `/api/v1/repolens/analyses/${encodeURIComponent(analysisId)}/answer`,
       { method: "POST", body: input },
+    );
+  },
+
+  getFileImpact(analysisId: string, file: string) {
+    return request<{
+      file: string;
+      dependents: string[];
+      explanation: string | null;
+      suggestedQuestion: string;
+    }>(
+      `/api/v1/repolens/analyses/${encodeURIComponent(analysisId)}/impact`,
+      { method: "POST", body: { file } },
     );
   },
 

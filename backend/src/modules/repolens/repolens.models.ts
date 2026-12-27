@@ -66,6 +66,7 @@ export interface IRepoAnalysis {
   overview?: IRepoOverview;
   architectureDiagram?: ArchitectureDiagramData;
   slidesV2?: SlideV2[];
+  impactCache?: Record<string, string>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -106,6 +107,7 @@ const repoAnalysisSchema = new Schema<IRepoAnalysis>(
     overview: { type: Schema.Types.Mixed, default: undefined },
     architectureDiagram: { type: Schema.Types.Mixed, default: undefined },
     slidesV2: { type: Schema.Types.Mixed, default: undefined },
+    impactCache: { type: Schema.Types.Mixed, default: undefined },
   },
   { collection: "repolens_analyses", timestamps: true },
 );

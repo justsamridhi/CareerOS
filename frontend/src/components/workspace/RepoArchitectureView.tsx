@@ -32,12 +32,9 @@ import {
 import {
   repolensApi,
   type ArchGroupIdDto,
-  type DirectoryNodeDto,
   type RepoAnalysisDetailDto,
   type RepoArchitectureDiagramDto,
-  type TypedDependencyEdgeDto,
 } from "../../services/repolensApi";
-import { RepoDirectoryExplorer } from "./repolens/RepoDirectoryExplorer";
 
 // CareerOS beach-blue, seafoam, and warm ivory palette (matching screenshot hierarchy without purple)
 const GROUP_STYLE: Record<
@@ -499,12 +496,10 @@ function RepoArchitectureCanvas({
 }: RepoArchitectureViewProps) {
   const { zoomIn, zoomOut, fitView, zoomTo } = useReactFlow();
 
-  const [viewMode, setViewMode] = useState<"layered" | "directories" | "files">("layered");
+  const [viewMode, setViewMode] = useState<"layered" | "directories">("layered");
   const [diagram, setDiagram] = useState<RepoArchitectureDiagramDto | null>(
     analysis.architectureDiagram ?? null,
   );
-  const [directoryTree, setDirectoryTree] = useState<DirectoryNodeDto | null>(null);
-  const [typedEdges, setTypedEdges] = useState<TypedDependencyEdgeDto[]>([]);
   const [mermaidLayered, setMermaidLayered] = useState<string>("");
   const [mermaidDirectories, setMermaidDirectories] = useState<string>(analysis.mermaidDiagram);
   const [loading, setLoading] = useState(!analysis.architectureDiagram);
@@ -515,6 +510,13 @@ function RepoArchitectureCanvas({
   const [fullScreen, setFullScreen] = useState(false);
   const [zoomPct, setZoomPct] = useState(100);
   const [showMermaid, setShowMermaid] = useState(false);
+  const [impactLoading, setImpactLoading] = useState(false);
+  const [impact, setImpact] = useState<{
+    file: string;
+    dependents: string[];
+    explanation: string | null;
+    suggestedQuestion: string;
+  } | null>(null);
 
   useEffect(() => {
     setSearch(initialSearch);
@@ -531,8 +533,6 @@ function RepoArchitectureCanvas({
         return;
       }
       setDiagram(res.data.architecture);
-      if (res.data.directoryTree !== undefined) setDirectoryTree(res.data.directoryTree);
-      if (res.data.typedEdges) setTypedEdges(res.data.typedEdges);
       if (res.data.mermaidLayered) setMermaidLayered(res.data.mermaidLayered);
       if (res.data.mermaidDirectories) setMermaidDirectories(res.data.mermaidDirectories);
     },
@@ -593,7 +593,7 @@ function RepoArchitectureCanvas({
   // Fit viewport ONLY when the underlying diagram identity/mode changes — never on hover or selection!
   const diagramIdentityKey = `${analysis.id}|${viewMode}|${query}|${activeSourceDiagram?.nodes.length ?? 0}|${activeSourceDiagram?.edges.length ?? 0}`;
   useEffect(() => {
-    if (!layout || viewMode === "files") return;
+    if (!layout) return;
     const id = window.requestAnimationFrame(() => {
       try {
         void fitView({ padding: 0.08, duration: 200 });
@@ -602,7 +602,7 @@ function RepoArchitectureCanvas({
       }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [diagramIdentityKey, layout, viewMode, fitView]);
+  }, [diagramIdentityKey, layout, fitView]);
 
   const activeNodeId = hoveredNodeId ?? selectedNodeId;
 
@@ -698,6 +698,29 @@ function RepoArchitectureCanvas({
     return filteredDiagram.nodes.find((n) => !n.isActor) ?? null;
   }, [filteredDiagram, selectedNodeId]);
 
+  const provenLinksCount = useMemo(
+    () => (filteredDiagram?.edges ?? []).filter((e) => !e.inferred).length,
+    [filteredDiagram],
+  );
+
+  const loadImpact = useCallback(
+    async (file: string) => {
+      if (!file || file === "(actor)" || viewMode === "directories") return;
+      setImpactLoading(true);
+      const res = await repolensApi.getFileImpact(analysis.id, file);
+      setImpactLoading(false);
+      if (res.ok) setImpact(res.data);
+    },
+    [analysis.id, viewMode],
+  );
+
+  const askAboutImpact = useCallback(async (question: string) => {
+    const res = await repolensApi.speak(question, "en-IN");
+    if (!res.ok) return;
+    const audio = new Audio(`data:audio/wav;base64,${res.data.audioBase64}`);
+    void audio.play().catch(() => {});
+  }, []);
+
   const exportSvg = useCallback(() => {
     if (!filteredDiagram || !layout) return;
     const svg = buildSvgFromLayout(filteredDiagram, layout);
@@ -779,19 +802,12 @@ function RepoArchitectureCanvas({
         </p>
       )}
 
-      {/* Main View: Layered (diagram) | Directories (diagram) | Files (nested explorer) */}
-      {viewMode === "files" ? (
-        <RepoDirectoryExplorer
-          analysis={analysis}
-          directoryTree={directoryTree}
-          typedEdges={typedEdges}
-        />
-      ) : (
-        <div
-          className={`relative w-full overflow-hidden rounded-3xl border border-[#0B2545]/12 bg-[#FCFBF8] shadow-[0_6px_24px_rgba(11,37,69,0.06)] ${
-            fullScreen ? "flex-1 min-h-[460px]" : "h-[540px]"
-          }`}
-        >
+      {/* Main View: Layered (diagram) | Directories (diagram) */}
+      <div
+        className={`relative w-full overflow-hidden rounded-3xl border border-[#0B2545]/12 bg-[#FCFBF8] shadow-[0_6px_24px_rgba(11,37,69,0.06)] ${
+          fullScreen ? "flex-1 min-h-[460px]" : "h-[540px]"
+        }`}
+      >
         {/* Floating Top-Left Selected Node Pill */}
         {pillNode && (
           <div className="pointer-events-auto absolute top-3.5 left-3.5 z-10 flex max-w-[60%] items-center gap-2 rounded-xl border border-[#0B2545]/10 bg-white/95 px-3.5 py-2 shadow-sm backdrop-blur">
@@ -893,7 +909,6 @@ function RepoArchitectureCanvas({
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#0B254512" />
         </ReactFlow>
       </div>
-      )}
 
       {/* Slim Bottom Toolbar (search + exports + Mermaid + rebuild) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -909,6 +924,21 @@ function RepoArchitectureCanvas({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {provenLinksCount > 0 && (
+            <span className="rounded-full bg-[#E9F3F0] px-2.5 py-1 text-[11px] font-semibold text-[#25574D]">
+              {provenLinksCount} links proven from code
+            </span>
+          )}
+          {pillNode && !pillNode.isActor && viewMode === "layered" && (
+            <button
+              type="button"
+              disabled={impactLoading}
+              onClick={() => void loadImpact(pillNode.file)}
+              className="rounded-full border border-[#2E6F9E]/35 bg-white px-3 py-1 text-[11px] font-semibold text-[#2E6F9E] hover:bg-[#DCEBF5]/50 disabled:opacity-50"
+            >
+              {impactLoading ? "Checking…" : "Impact"}
+            </button>
+          )}
           <div className="flex items-center rounded-full border border-[#0B2545]/12 bg-white p-0.5 text-[11px] font-semibold">
             <button
               type="button"
@@ -933,18 +963,6 @@ function RepoArchitectureCanvas({
               }`}
             >
               Directories
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setViewMode("files");
-                setSelectedNodeId(null);
-              }}
-              className={`rounded-full px-2.5 py-0.5 ${
-                viewMode === "files" ? "bg-[#0B2545] text-[#FAF6F0]" : "text-[#5A6470]"
-              }`}
-            >
-              Files
             </button>
           </div>
           <button
@@ -977,6 +995,28 @@ function RepoArchitectureCanvas({
           </button>
         </div>
       </div>
+
+      {impact && (
+        <div className="space-y-2 rounded-2xl border border-[#2E6F9E]/25 bg-white p-4 text-xs shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-[#0B2545]">
+              Impact: <span className="font-mono text-[#2E6F9E]">{impact.file}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => void askAboutImpact(impact.suggestedQuestion)}
+              className="rounded-full bg-[#2E6F9E] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#0B2545]"
+            >
+              Ask me about this
+            </button>
+          </div>
+          {impact.explanation && <p className="text-[#1E242B]">{impact.explanation}</p>}
+          <p className="text-[11px] text-[#5A6470]">
+            Dependent files (from code):{" "}
+            {impact.dependents.length > 0 ? impact.dependents.join(", ") : "None detected."}
+          </p>
+        </div>
+      )}
 
       {showMermaid && (
         <div className="space-y-2">

@@ -1,7 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  Activity,
-  Compass,
   Copy,
   GitBranch,
   History,
@@ -16,11 +14,10 @@ import {
 } from "lucide-react";
 import { RepoLensDigestView } from "./repolens/RepoLensDigestView";
 import { RepoLensErrorBoundary } from "./repolens/RepoLensErrorBoundary";
-import { RepoLensExploreView } from "./repolens/RepoLensExploreView";
 import { RepoLensHeader } from "./repolens/RepoLensHeader";
-import { RepoLensHealthView } from "./repolens/RepoLensHealthView";
 import { RepoLensOverview } from "./repolens/RepoLensOverview";
 import { RepoLensSlidesView } from "./repolens/RepoLensSlidesView";
+import { RepoPitchPractice } from "./repolens/RepoPitchPractice";
 import {
   repolensApi,
   type DefenceAttemptDto,
@@ -34,7 +31,7 @@ import {
 
 const RepoArchitectureView = lazy(() => import("./RepoArchitectureView"));
 
-type LensTab = "overview" | "explore" | "health" | "architecture" | "digest" | "slides" | "interview";
+type LensTab = "overview" | "architecture" | "code" | "slides" | "practise";
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -73,6 +70,7 @@ export function RepoLensPanel() {
   const [recording, setRecording] = useState(false);
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
   const [voicePlaying, setVoicePlaying] = useState(false);
+  const [followUpQuestion, setFollowUpQuestion] = useState<string | null>(null);
 
   const pollRef = useRef<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -317,6 +315,7 @@ export function RepoLensPanel() {
     }
     setTypedAnswer("");
     setAttempts((prev) => [res.data.attempt, ...prev]);
+    setFollowUpQuestion(res.data.followUpQuestion ?? null);
   };
 
   const toggleRecord = async () => {
@@ -356,6 +355,7 @@ export function RepoLensPanel() {
             return;
           }
           setAttempts((prev) => [res.data.attempt, ...prev]);
+          setFollowUpQuestion(res.data.followUpQuestion ?? null);
         } catch {
           setSubmittingAnswer(false);
           setError("Could not process your voice answer.");
@@ -490,7 +490,7 @@ export function RepoLensPanel() {
             reanalyzing={starting || job?.status === "running" || job?.status === "queued"}
             onReanalyze={handleReanalyze}
             onExportCode={() => {
-              setTab("digest");
+              setTab("code");
               downloadDigest();
             }}
             onDownloadReport={downloadReport}
@@ -501,12 +501,10 @@ export function RepoLensPanel() {
             {(
               [
                 { id: "overview", label: "Overview", icon: GitBranch },
-                { id: "explore", label: "Explore", icon: Compass },
-                { id: "health", label: "Health", icon: Activity },
                 { id: "architecture", label: "Architecture", icon: Network },
-                { id: "digest", label: "Digest", icon: Copy },
+                { id: "code", label: "Code", icon: Copy },
                 { id: "slides", label: "Slides", icon: Presentation },
-                { id: "interview", label: "Interview", icon: Mic },
+                { id: "practise", label: "Practise", icon: Mic },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -538,26 +536,6 @@ export function RepoLensPanel() {
             />
           )}
 
-          {tab === "explore" && (
-            <RepoLensExploreView
-              analysis={analysis}
-              onSeeInDiagram={(q) => {
-                setDiagramSearch(q);
-                setTab("architecture");
-              }}
-            />
-          )}
-
-          {tab === "health" && (
-            <RepoLensHealthView
-              analysis={analysis}
-              onOverviewUpdated={handleOverviewUpdated}
-              onSpeak={(text) => void handleSpeak(text)}
-              onStopAudio={stopAudio}
-              voicePlaying={voicePlaying}
-            />
-          )}
-
           {tab === "architecture" && (
             <RepoLensErrorBoundary>
               <Suspense
@@ -577,7 +555,7 @@ export function RepoLensPanel() {
             </RepoLensErrorBoundary>
           )}
 
-          {tab === "digest" && (
+          {tab === "code" && (
             <RepoLensDigestView
               analysis={analysis}
               onCopy={(text, label) => void copyText(text, label)}
@@ -593,8 +571,16 @@ export function RepoLensPanel() {
             />
           )}
 
-          {tab === "interview" && currentQuestion && (
-            <div className="space-y-4">
+          {tab === "practise" && currentQuestion && (
+            <div className="space-y-6">
+              <RepoPitchPractice
+                analysis={analysis}
+                onOverviewUpdated={handleOverviewUpdated}
+                onSpeak={(text) => void handleSpeak(text)}
+                onStopAudio={stopAudio}
+                voicePlaying={voicePlaying}
+              />
+              <div className="space-y-4">
               <div className="flex flex-wrap gap-2">
                 {analysis.questions.map((_, i) => (
                   <button
@@ -660,6 +646,13 @@ export function RepoLensPanel() {
                 </button>
               </div>
 
+              {followUpQuestion && (
+                <div className="rounded-xl border border-[#2E6F9E]/25 bg-[#DCEBF5]/45 p-3 text-xs text-[#0B2545]">
+                  <p className="text-[10px] font-bold uppercase text-[#2E6F9E]">Follow-up question</p>
+                  <p className="mt-1 font-medium">{followUpQuestion}</p>
+                </div>
+              )}
+
               {attempts.length > 0 && (
                 <div className="space-y-2 border-t border-[#0B2545]/10 pt-3">
                   {attempts.map((a) => (
@@ -680,6 +673,7 @@ export function RepoLensPanel() {
                   ))}
                 </div>
               )}
+              </div>
             </div>
           )}
         </div>

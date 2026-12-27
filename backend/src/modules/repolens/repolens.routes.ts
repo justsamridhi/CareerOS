@@ -31,6 +31,8 @@ import {
   enrichSlidesV2WithSarvam,
   evaluateDefenceAnswer,
   evaluatePitchPracticeWithSarvam,
+  explainFileImpactWithSarvam,
+  generateInterviewFollowUp,
   generateProjectPitchWithSarvam,
   scoreDefenceAnswerWithPrism,
   synthesizeArchitectureWithSarvam,
@@ -371,14 +373,19 @@ repolensRouter.post(
       throw new AppError(400, "EMPTY_ANSWER", "Record or type an answer first.");
     }
 
-    const [evalRes, prismScores] = await Promise.all([
+    const [evalRes, prismScores, followUpQuestion] = await Promise.all([
       evaluateDefenceAnswer({
         summary: analysis.summary,
         question,
         transcript,
-        language: analysis.language === "hi-IN" ? "Hindi" : "English",
+        language: "English",
       }),
       scoreDefenceAnswerWithPrism({ question, transcript }),
+      generateInterviewFollowUp({
+        question,
+        transcript,
+        summary: analysis.summary,
+      }),
     ]);
 
     if (!evalRes.ok) {
@@ -411,6 +418,7 @@ repolensRouter.post(
           correctnessScore: attempt.correctnessScore,
           createdAt: attempt.createdAt.toISOString(),
         },
+        followUpQuestion,
       },
     });
   },
@@ -612,13 +620,15 @@ repolensRouter.post(
     });
 
     if (!aiRes.ok) {
+      console.warn("[repolens:architecture] sarvam-105b failed — returning uncached fallback", {
+        analysisId,
+        code: aiRes.code,
+      });
       const fallback = buildFallbackArchitecture(
         analysis.facts,
-        "AI architecture grouping is temporarily unavailable; showing deterministic diagram built directly from code facts.",
+        `AI architecture grouping failed (${aiRes.code}); showing deterministic diagram from code facts.`,
       );
-      analysis.architectureDiagram = fallback;
-      analysis.markModified("architectureDiagram");
-      await analysis.save();
+      // Do NOT cache AI failure fallbacks so a subsequent retry can succeed!
       res.status(200).json({
         success: true,
         data: {
@@ -873,6 +883,59 @@ repolensRouter.post(
         slidesV2: finalSlides,
         archetype,
         source: aiRes.ok ? "ai_enriched" : "deterministic_fallback",
+      },
+    });
+  },
+);
+
+const impactBodySchema = z.object({
+  file: z.string().trim().min(1).max(260),
+});
+
+repolensRouter.post(
+  "/analyses/:id/impact",
+  repolensLimiter,
+  async (req: AuthenticatedRequest, res) => {
+    const userId = req.user?.id;
+    if (!userId) throw new AppError(401, "UNAUTHENTICATED", "Authentication required.");
+
+    const analysisId = objectIdSchema.parse(req.params.id);
+    const { file } = impactBodySchema.parse(req.body);
+    const analysis = await RepoAnalysisModel.findOne({ _id: analysisId, userId }).exec();
+    if (!analysis) throw new AppError(404, "ANALYSIS_NOT_FOUND", "Repository analysis not found.");
+
+    // Dependents derived strictly from code edgeProofs.
+    const dependents = Array.from(
+      new Set(
+        (analysis.facts.edgeProofs ?? [])
+          .filter((e) => e.toFile === file && e.fromFile !== file)
+          .map((e) => e.fromFile),
+      ),
+    ).sort();
+
+    const cache = analysis.impactCache ?? {};
+    let explanation: string | null = cache[file] ?? null;
+
+    if (!explanation) {
+      explanation = await explainFileImpactWithSarvam({
+        repoName: analysis.fullName,
+        file,
+        dependents,
+      });
+      if (explanation) {
+        analysis.impactCache = { ...cache, [file]: explanation };
+        analysis.markModified("impactCache");
+        await analysis.save();
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      data: {
+        file,
+        dependents,
+        explanation,
+        suggestedQuestion: `If you modified ${file.split("/").pop() ?? file}, what could break and how would you verify it?`,
       },
     });
   },

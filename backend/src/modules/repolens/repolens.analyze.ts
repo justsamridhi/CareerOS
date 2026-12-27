@@ -33,7 +33,7 @@ export interface ModelDef {
   name: string;
   file: string;
   line: number;
-  kind: "mongoose" | "prisma" | "sqlalchemy";
+  kind: "mongoose" | "prisma" | "sqlalchemy" | "sql";
 }
 
 export interface RouterMount {
@@ -719,7 +719,7 @@ function extractModels(contents: Record<string, string>): ModelDef[] {
   const seen = new Set<string>();
 
   for (const [file, text] of Object.entries(contents)) {
-    if (text.length > 100_000 || isLikelyMinified(text)) continue;
+    if (text.length > 250_000 || isLikelyMinified(text)) continue;
 
     for (const m of text.matchAll(/mongoose\.model(?:<[^>]*>)?\(\s*["']([A-Za-z0-9_]+)["']/g)) {
       const key = `mongoose:${m[1]}`;
@@ -727,6 +727,28 @@ function extractModels(contents: Record<string, string>): ModelDef[] {
         seen.add(key);
         const line = text.slice(0, m.index ?? 0).split("\n").length;
         out.push({ name: m[1]!, file, line, kind: "mongoose" });
+      }
+    }
+    // SQL tables (CREATE TABLE [IF NOT EXISTS] [schema.]table_name)
+    for (const m of text.matchAll(
+      /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["'`]?[A-Za-z0-9_]+["'`]?\.)?["'`]?([A-Za-z_][A-Za-z0-9_]*)["'`]?/gi,
+    )) {
+      const table = m[1]!;
+      const key = `sql:${table.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        const line = text.slice(0, m.index ?? 0).split("\n").length;
+        out.push({ name: table, file, line, kind: "sql" });
+      }
+    }
+    // Supabase .from("table_name") references
+    for (const m of text.matchAll(/\.from\(\s*["']([a-zA-Z_][a-zA-Z0-9_]*)["']\s*\)/g)) {
+      const table = m[1]!;
+      const key = `sql:${table.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        const line = text.slice(0, m.index ?? 0).split("\n").length;
+        out.push({ name: table, file, line, kind: "sql" });
       }
     }
     if (file.endsWith(".prisma")) {
@@ -859,7 +881,7 @@ function extractRoutesAndHandlers(
     }
   }
 
-  return { labels: [...labels].slice(0, 80), handlers };
+  return { labels: [...labels].slice(0, 200), handlers };
 }
 
 function urlMatchesHandler(calledUrl: string, handlerFullUrl: string): boolean {
@@ -993,6 +1015,99 @@ export function analyzeRepo(
   const models = extractModels(contents);
   const { labels: routes, handlers } = extractRoutesAndHandlers(contents, mounts);
   const flowChains = extractFlowChains(contents, handlers);
+
+  // Detect HTML <script src>, importScripts(), and Chrome extension manifest.json links.
+  for (const [path, src] of Object.entries(contents)) {
+    if (src.length > 250_000 || isLikelyMinified(src)) continue;
+    const lowerPath = path.toLowerCase();
+
+    if (lowerPath.endsWith(".html")) {
+      for (const m of src.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)) {
+        const rawSrc = m[1]!;
+        if (/^https?:\/\//i.test(rawSrc)) continue;
+        const cleaned = rawSrc.replace(/^\.?\//, "").split("?")[0]!;
+        const target = resolveImport(path, `./${cleaned}`, all) ?? (all.has(cleaned) ? cleaned : null);
+        if (!target) continue;
+        const fromMod = moduleOf(path);
+        const toMod = moduleOf(target);
+        const line = src.slice(0, m.index ?? 0).split("\n").length;
+        if (edgeProofs.length < 220) {
+          edgeProofs.push({
+            fromModule: fromMod,
+            toModule: toMod,
+            fromFile: path,
+            fromLine: line,
+            toFile: target,
+            kind: "import",
+            label: "loads script",
+          });
+        }
+        if (fromMod !== toMod) {
+          const key = `${fromMod}\n${toMod}`;
+          edges.set(key, (edges.get(key) ?? 0) + 1);
+        }
+      }
+    }
+
+    if (JS_TS_FILE.test(path)) {
+      for (const m of src.matchAll(/\bimportScripts\(\s*["']([^"']+)["']/g)) {
+        const target = resolveImport(path, m[1]!.startsWith(".") ? m[1]! : `./${m[1]!}`, all);
+        if (!target) continue;
+        const line = src.slice(0, m.index ?? 0).split("\n").length;
+        if (edgeProofs.length < 220) {
+          edgeProofs.push({
+            fromModule: moduleOf(path),
+            toModule: moduleOf(target),
+            fromFile: path,
+            fromLine: line,
+            toFile: target,
+            kind: "import",
+            label: "importScripts",
+          });
+        }
+      }
+    }
+
+    if (lowerPath.endsWith("manifest.json")) {
+      try {
+        const manifest = JSON.parse(src) as {
+          background?: { service_worker?: string };
+          action?: { default_popup?: string };
+          content_scripts?: Array<{ js?: string[] }>;
+        };
+        const dirPrefix = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
+        const targets: Array<{ rel: string; label: string }> = [];
+        if (manifest.background?.service_worker) {
+          targets.push({ rel: manifest.background.service_worker, label: "service worker" });
+        }
+        if (manifest.action?.default_popup) {
+          targets.push({ rel: manifest.action.default_popup, label: "popup UI" });
+        }
+        for (const cs of manifest.content_scripts ?? []) {
+          for (const js of cs.js ?? []) {
+            targets.push({ rel: js, label: "content script" });
+          }
+        }
+        for (const t of targets) {
+          const full = `${dirPrefix}${t.rel.replace(/^\.?\//, "")}`;
+          if (!all.has(full)) continue;
+          if (edgeProofs.length < 220) {
+            edgeProofs.push({
+              fromModule: moduleOf(path),
+              toModule: moduleOf(full),
+              fromFile: path,
+              fromLine: 1,
+              toFile: full,
+              kind: "import",
+              label: t.label,
+            });
+          }
+        }
+      } catch {
+        // Ignore malformed manifest.json
+      }
+    }
+  }
 
   for (const c of flowChains) {
     const fromMod = moduleOf(c.from);
