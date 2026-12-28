@@ -15,6 +15,7 @@ export interface RehearseMessageDto {
 }
 
 export interface RehearseReportDto {
+  whatWentWell?: string;
   goalsStatus: Array<{
     goal: string;
     status: "met" | "not_yet";
@@ -26,6 +27,7 @@ export interface RehearseReportDto {
     improved: string;
     reason: string;
   } | null;
+  nextStep?: string;
   paceWpm: number | null;
   fillerWordCount: number | null;
   detectedFillers: Array<{ phrase: string; count: number }>;
@@ -34,6 +36,15 @@ export interface RehearseReportDto {
     word: string;
     meaning: string;
   }>;
+}
+
+export interface DictionaryEntryDto {
+  word: string;
+  meaning: string;
+  synonyms: string[];
+  antonyms: string[];
+  example: string;
+  aiGenerated: boolean;
 }
 
 export interface RehearseComparisonDto {
@@ -157,6 +168,13 @@ export const rehearseApi = {
       comparison: RehearseComparisonDto | null;
     }>(`/api/v1/speakflow/rehearse/sessions/${encodeURIComponent(sessionId)}/report`, {
       method: "POST",
+    });
+  },
+
+  lookupDictionary(word: string) {
+    return request<{ entry: DictionaryEntryDto }>("/api/v1/speakflow/rehearse/dictionary", {
+      method: "POST",
+      body: { word },
     });
   },
 };

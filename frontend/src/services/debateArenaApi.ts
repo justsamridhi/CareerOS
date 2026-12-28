@@ -202,15 +202,26 @@ export const debateArenaApi = {
 
   createSession(input: {
     mode: DebateMode;
+    visibility?: "public" | "private";
+    alias?: string;
     topicId?: string;
     customMotion?: string;
     language: string;
     preferredTeam?: DebateTeam;
     transcriptionConsent: boolean;
   }) {
-    return request<{ sessionId: string; mode: string; currentPhase: DebatePhase }>(
-      "/api/v1/speakflow/debate/sessions",
-      { method: "POST", body: input },
+    return request<{
+      sessionId: string;
+      mode: string;
+      visibility?: "public" | "private";
+      inviteCode?: string | null;
+      currentPhase: DebatePhase;
+    }>("/api/v1/speakflow/debate/sessions", { method: "POST", body: input });
+  },
+
+  findByInviteCode(code: string) {
+    return request<{ sessionId: string; motion: string; visibility: "public" | "private" }>(
+      `/api/v1/speakflow/debate/sessions/by-code/${encodeURIComponent(code.trim().toUpperCase())}`,
     );
   },
 
@@ -222,7 +233,12 @@ export const debateArenaApi = {
 
   joinSession(
     id: string,
-    input: { role: "debater" | "audience"; seatSlot?: DebateSeatSlot; transcriptionConsent?: boolean },
+    input: {
+      role: "debater" | "audience";
+      alias?: string;
+      seatSlot?: DebateSeatSlot;
+      transcriptionConsent?: boolean;
+    },
   ) {
     return request<{
       role: string;
@@ -296,8 +312,45 @@ export const debateArenaApi = {
     return request<{
       totalVotes: number;
       counts: { for: number; against: number; undecided: number };
+      prePoll?: { for: number; against: number; undecided: number };
+      finalWinner?: { for: number; against: number; undecided: number };
+      swing?: { for: number; against: number; undecided: number; preTotal: number; finalTotal: number };
       note: string;
     }>(`/api/v1/speakflow/debate/sessions/${encodeURIComponent(id)}/votes/results`);
+  },
+
+  safetyAction(id: string, input: { targetParticipantId: string; action: "mute" | "report" | "block"; reason?: string }) {
+    return request<{ recorded: boolean; action: string }>(
+      `/api/v1/speakflow/debate/sessions/${encodeURIComponent(id)}/safety`,
+      { method: "POST", body: input },
+    );
+  },
+
+  sendFriendRequest(id: string, targetParticipantId: string) {
+    return request<{ id: string; status: string; toAlias: string }>(
+      `/api/v1/speakflow/debate/sessions/${encodeURIComponent(id)}/friend-requests`,
+      { method: "POST", body: { targetParticipantId } },
+    );
+  },
+
+  listFriendRequests() {
+    return request<{
+      requests: Array<{
+        id: string;
+        direction: "sent" | "received";
+        status: "pending" | "accepted" | "declined";
+        otherAlias: string;
+        otherRealName: string | null;
+        createdAt: string;
+      }>;
+    }>("/api/v1/speakflow/debate/friend-requests");
+  },
+
+  respondFriendRequest(requestId: string, decision: "accepted" | "declined") {
+    return request<{ id: string; status: string; otherAlias: string; otherRealName: string | null }>(
+      `/api/v1/speakflow/debate/friend-requests/${encodeURIComponent(requestId)}/respond`,
+      { method: "POST", body: { decision } },
+    );
   },
 
   evaluateSession(id: string) {

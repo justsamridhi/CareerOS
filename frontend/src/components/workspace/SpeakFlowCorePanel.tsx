@@ -28,6 +28,7 @@ export type SpeakFlowCoreMode = "practice" | "debate" | "history";
 
 interface SpeakFlowCorePanelProps {
   initialMode?: SpeakFlowCoreMode;
+  hideSubNav?: boolean;
 }
 
 const MAX_RECORDING_SECONDS = 60;
@@ -96,7 +97,10 @@ function formatSeconds(total: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-export function SpeakFlowCorePanel({ initialMode = "practice" }: SpeakFlowCorePanelProps) {
+export function SpeakFlowCorePanel({
+  initialMode = "practice",
+  hideSubNav = false,
+}: SpeakFlowCorePanelProps) {
   const [mode, setMode] = useState<SpeakFlowCoreMode>(initialMode);
 
   // Practice setup
@@ -573,7 +577,8 @@ export function SpeakFlowCorePanel({ initialMode = "practice" }: SpeakFlowCorePa
 
   return (
     <div className="space-y-6">
-      {/* Sub-navigation within SpeakFlow Core */}
+      {/* Sub-navigation within SpeakFlow Core (hidden when hosted in restructured SpeakFlowShell) */}
+      {!hideSubNav && (
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -612,6 +617,22 @@ export function SpeakFlowCorePanel({ initialMode = "practice" }: SpeakFlowCorePa
           <span>History</span>
         </button>
       </div>
+      )}
+
+      {hideSubNav && (mode === "practice" && activeReport || mode === "debate" && debateSession) && (
+        <button
+          type="button"
+          onClick={() => {
+            setActiveReport(null);
+            setReportComparison(null);
+            setDebateSession(null);
+            setMode("history");
+          }}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#0B2545]/12 bg-white/85 px-3.5 py-1.5 text-xs font-semibold text-[#0B2545] hover:border-[#2E6F9E]/40"
+        >
+          <span>← Back to History</span>
+        </button>
+      )}
 
       {/* PRACTICE MODE */}
       {mode === "practice" && !activeReport && (
@@ -641,7 +662,8 @@ export function SpeakFlowCorePanel({ initialMode = "practice" }: SpeakFlowCorePa
             )}
           </div>
 
-          {/* Language cards */}
+          {/* Language cards (hidden in English-only SpeakFlowShell) */}
+          {!hideSubNav && (
           <div className="mt-6">
             <p className="text-xs font-semibold tracking-wide text-[#0B2545] uppercase">
               Language
@@ -670,6 +692,7 @@ export function SpeakFlowCorePanel({ initialMode = "practice" }: SpeakFlowCorePa
               ))}
             </div>
           </div>
+          )}
 
           {/* Purpose cards */}
           <div className="mt-6">

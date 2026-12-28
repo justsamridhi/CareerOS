@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { Router } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { env } from "../../../config/env.js";
@@ -21,9 +21,11 @@ import {
 } from "./debate.ai.service.js";
 import { DEBATE_TOPICS, DEFAULT_2V2_TIMINGS, getTopicById } from "./debate.formats.js";
 import {
+  DebateFriendRequestModel,
   DebateParticipantModel,
   DebatePreparationModel,
   DebateReportModel,
+  DebateSafetyActionModel,
   DebateSessionModel,
   DebateTurnModel,
   DebateVoteModel,
@@ -43,9 +45,12 @@ import {
 } from "./debate.types.js";
 import {
   createDebateSessionSchema,
+  friendRequestSchema,
+  friendRespondSchema,
   joinDebateSchema,
   objectIdSchema,
   prepCoachSchema,
+  safetyActionSchema,
   savePreparationSchema,
   submitTurnSchema,
   submitVoteSchema,
@@ -94,16 +99,11 @@ debateRouter.get("/sessions", async (req: AuthenticatedRequest, res) => {
   const userId = req.user?.id;
   if (!userId) throw new AppError(401, "UNAUTHENTICATED", "Authentication required.");
 
-  // Return only sessions the current user hosts or participates in.
-  const myMemberships = await DebateParticipantModel.find({ userId })
-    .select({ sessionId: 1 })
-    .lean()
-    .exec();
-  const mySessionIds = myMemberships.map((m) => m.sessionId);
-
+  // Public lobby NEVER lists AI practice sessions or private rooms.
   const sessions = await DebateSessionModel.find({
-    status: { $in: ["active", "completed"] },
-    $or: [{ hostId: userId }, { _id: { $in: mySessionIds } }],
+    status: "active",
+    mode: "live_2v2",
+    visibility: "public",
   })
     .sort({ createdAt: -1 })
     .limit(30)
@@ -160,12 +160,19 @@ debateRouter.post("/sessions", async (req: AuthenticatedRequest, res) => {
   }
 
   const startPhase = input.mode === "ai_practice" ? "preparation" : "lobby";
+  const visibility = input.mode === "ai_practice" ? "private" : input.visibility;
+  const inviteCode =
+    visibility === "private" && input.mode === "live_2v2"
+      ? randomBytes(4).toString("hex").toUpperCase()
+      : null;
   const initialSeat: DebateSeatSlot =
     input.preferredSeat ?? (input.preferredTeam === "against" ? "against-1" : "for-1");
 
   const session = await DebateSessionModel.create({
     hostId: user.id,
     mode: input.mode,
+    visibility,
+    inviteCode,
     topicId: template?.id ?? null,
     category: template?.category ?? "career_workplace",
     motion,
@@ -195,11 +202,17 @@ debateRouter.post("/sessions", async (req: AuthenticatedRequest, res) => {
     ],
   });
 
-  // Assign creator's seat
+  // Assign creator's seat using alias (never exposes real name in live rooms)
+  const creatorDisplayName =
+    input.mode === "live_2v2"
+      ? input.alias?.trim() || "Speaker-1"
+      : user.fullName || "Debater";
   await DebateParticipantModel.create({
     sessionId: session._id,
     userId: user.id,
-    displayName: user.fullName || "Debater",
+    displayName: creatorDisplayName,
+    alias: input.mode === "live_2v2" ? creatorDisplayName : null,
+    isMuted: false,
     role: "debater",
     team: seatTeam(initialSeat),
     seatSlot: initialSeat,
@@ -232,7 +245,38 @@ debateRouter.post("/sessions", async (req: AuthenticatedRequest, res) => {
 
   res.status(201).json({
     success: true,
-    data: { sessionId: session._id.toString(), mode: session.mode, currentPhase: session.currentPhase },
+    data: {
+      sessionId: session._id.toString(),
+      mode: session.mode,
+      visibility: session.visibility,
+      inviteCode: session.inviteCode,
+      currentPhase: session.currentPhase,
+    },
+  });
+});
+
+debateRouter.get("/sessions/by-code/:code", async (req: AuthenticatedRequest, res) => {
+  const code = String(req.params.code ?? "").trim().toUpperCase();
+  if (!/^[A-F0-9]{6,16}$/.test(code)) {
+    throw new AppError(400, "INVALID_CODE", "Enter a valid room invite code.");
+  }
+  const session = await DebateSessionModel.findOne({
+    inviteCode: code,
+    mode: "live_2v2",
+    status: "active",
+  })
+    .lean()
+    .exec();
+  if (!session) {
+    throw new AppError(404, "ROOM_NOT_FOUND", "No active private room matches that code.");
+  }
+  res.status(200).json({
+    success: true,
+    data: {
+      sessionId: session._id.toString(),
+      motion: session.motion,
+      visibility: session.visibility,
+    },
   });
 });
 
@@ -259,6 +303,8 @@ debateRouter.get("/sessions/:id", async (req: AuthenticatedRequest, res) => {
       session: {
         id: session._id.toString(),
         mode: session.mode,
+        visibility: session.visibility,
+        inviteCode: session.inviteCode,
         category: session.category,
         motion: session.motion,
         neutralBriefing: session.neutralBriefing,
@@ -333,7 +379,7 @@ debateRouter.post("/sessions/:id/join", async (req: AuthenticatedRequest, res) =
     const lk = createLiveKitParticipantToken({
       room: session.livekitRoomName,
       identity: generateOpaqueParticipantIdentity(user.id, session._id.toString()),
-      displayName: user.fullName || "Participant",
+      displayName: existing.alias || existing.displayName,
       isHost: session.hostId.toString() === user.id,
       canPublish: existing.role === "debater",
     });
@@ -349,10 +395,13 @@ debateRouter.post("/sessions/:id/join", async (req: AuthenticatedRequest, res) =
     if (audienceCount >= session.audienceLimit) {
       throw new AppError(409, "AUDIENCE_FULL", "Audience listener capacity reached.");
     }
+    const listenerAlias = input.alias?.trim() || `Listener-${audienceCount + 1}`;
     await DebateParticipantModel.create({
       sessionId: session._id,
       userId: user.id,
-      displayName: user.fullName || "Listener",
+      displayName: listenerAlias,
+      alias: listenerAlias,
+      isMuted: false,
       role: "audience",
       team: null,
       seatSlot: null,
@@ -361,7 +410,7 @@ debateRouter.post("/sessions/:id/join", async (req: AuthenticatedRequest, res) =
     const lk = createLiveKitParticipantToken({
       room: session.livekitRoomName,
       identity: generateOpaqueParticipantIdentity(user.id, session._id.toString()),
-      displayName: user.fullName || "Listener",
+      displayName: listenerAlias,
       isHost: false,
       canPublish: false, // Audience listeners can NEVER publish audio
     });
@@ -392,10 +441,13 @@ debateRouter.post("/sessions/:id/join", async (req: AuthenticatedRequest, res) =
     );
   }
 
+  const debaterAlias = input.alias?.trim() || `Speaker-${occupied.size + 1}`;
   await DebateParticipantModel.create({
     sessionId: session._id,
     userId: user.id,
-    displayName: user.fullName || "Debater",
+    displayName: debaterAlias,
+    alias: debaterAlias,
+    isMuted: false,
     role: "debater",
     team: seatTeam(targetSeat),
     seatSlot: targetSeat,
@@ -406,7 +458,7 @@ debateRouter.post("/sessions/:id/join", async (req: AuthenticatedRequest, res) =
   const lk = createLiveKitParticipantToken({
     room: session.livekitRoomName,
     identity: generateOpaqueParticipantIdentity(user.id, session._id.toString()),
-    displayName: user.fullName || "Debater",
+    displayName: debaterAlias,
     isHost: session.hostId.toString() === user.id,
     canPublish: true,
   });
@@ -757,18 +809,164 @@ debateRouter.get("/sessions/:id/votes/results", async (req: AuthenticatedRequest
     throw new AppError(403, "VOTING_STILL_OPEN", "Results are hidden until audience voting closes.");
   }
 
-  const votes = await DebateVoteModel.find({ sessionId, pollType: "final_winner" }).lean().exec();
-  const counts = { for: 0, against: 0, undecided: 0 };
+  const votes = await DebateVoteModel.find({ sessionId }).lean().exec();
+  const prePoll = { for: 0, against: 0, undecided: 0 };
+  const finalWinner = { for: 0, against: 0, undecided: 0 };
   for (const v of votes) {
-    counts[v.choice]++;
+    if (v.pollType === "pre_poll") prePoll[v.choice]++;
+    else finalWinner[v.choice]++;
   }
+
+  const preTotal = prePoll.for + prePoll.against + prePoll.undecided;
+  const finalTotal = finalWinner.for + finalWinner.against + finalWinner.undecided;
 
   res.status(200).json({
     success: true,
     data: {
-      totalVotes: votes.length,
-      counts,
+      totalVotes: finalTotal,
+      counts: finalWinner,
+      prePoll,
+      finalWinner,
+      swing: {
+        for: finalWinner.for - prePoll.for,
+        against: finalWinner.against - prePoll.against,
+        undecided: finalWinner.undecided - prePoll.undecided,
+        preTotal,
+        finalTotal,
+      },
       note: "Audience voting reflects listener perception and does not affect AI rubric scores.",
+    },
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 4b. Safety (Mute, Report, Block) & Mutual-Consent Friend Requests          */
+/* -------------------------------------------------------------------------- */
+debateRouter.post("/sessions/:id/safety", async (req: AuthenticatedRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) throw new AppError(401, "UNAUTHENTICATED", "Authentication required.");
+
+  const sessionId = objectIdSchema.parse(req.params.id);
+  const input = safetyActionSchema.parse(req.body);
+  const target = await DebateParticipantModel.findOne({
+    _id: input.targetParticipantId,
+    sessionId,
+  }).exec();
+  if (!target) throw new AppError(404, "PARTICIPANT_NOT_FOUND", "Participant not found.");
+
+  await DebateSafetyActionModel.create({
+    sessionId,
+    actorId: userId,
+    targetParticipantId: target._id,
+    targetUserId: target.userId,
+    action: input.action,
+    reason: input.reason,
+  });
+
+  if (input.action === "mute") {
+    target.isMuted = true;
+    await target.save();
+  }
+
+  res.status(201).json({ success: true, data: { recorded: true, action: input.action } });
+});
+
+debateRouter.post("/sessions/:id/friend-requests", async (req: AuthenticatedRequest, res) => {
+  const user = req.user;
+  if (!user) throw new AppError(401, "UNAUTHENTICATED", "Authentication required.");
+
+  const sessionId = objectIdSchema.parse(req.params.id);
+  const { targetParticipantId } = friendRequestSchema.parse(req.body);
+
+  const [me, target] = await Promise.all([
+    DebateParticipantModel.findOne({ sessionId, userId: user.id }).exec(),
+    DebateParticipantModel.findOne({ _id: targetParticipantId, sessionId }).exec(),
+  ]);
+  if (!me) throw new AppError(403, "NOT_PARTICIPANT", "Join the debate to send friend requests.");
+  if (!target || !target.userId) {
+    throw new AppError(400, "INVALID_TARGET", "You can only send friend requests to real learners.");
+  }
+  if (target.userId.toString() === user.id) {
+    throw new AppError(400, "INVALID_TARGET", "Cannot send a friend request to yourself.");
+  }
+
+  const created = await DebateFriendRequestModel.findOneAndUpdate(
+    { sessionId, fromUserId: user.id, toUserId: target.userId },
+    {
+      $setOnInsert: {
+        fromAlias: me.alias || me.displayName,
+        toAlias: target.alias || target.displayName,
+        fromRealName: user.fullName || "Debater",
+        toRealName: "Debater",
+        status: "pending",
+      },
+    },
+    { upsert: true, new: true },
+  ).exec();
+
+  res.status(201).json({
+    success: true,
+    data: { id: created._id.toString(), status: created.status, toAlias: created.toAlias },
+  });
+});
+
+debateRouter.get("/friend-requests", async (req: AuthenticatedRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) throw new AppError(401, "UNAUTHENTICATED", "Authentication required.");
+
+  const rows = await DebateFriendRequestModel.find({
+    $or: [{ fromUserId: userId }, { toUserId: userId }],
+  })
+    .sort({ createdAt: -1 })
+    .limit(40)
+    .lean()
+    .exec();
+
+  res.status(200).json({
+    success: true,
+    data: {
+      requests: rows.map((r) => {
+        const isSender = r.fromUserId.toString() === userId;
+        const accepted = r.status === "accepted";
+        return {
+          id: r._id.toString(),
+          direction: isSender ? "sent" : "received",
+          status: r.status,
+          otherAlias: isSender ? r.toAlias : r.fromAlias,
+          // Reveal real identity STRICTLY when both users accept.
+          otherRealName: accepted ? (isSender ? r.toRealName : r.fromRealName) : null,
+          createdAt: r.createdAt.toISOString(),
+        };
+      }),
+    },
+  });
+});
+
+debateRouter.post("/friend-requests/:requestId/respond", async (req: AuthenticatedRequest, res) => {
+  const user = req.user;
+  if (!user) throw new AppError(401, "UNAUTHENTICATED", "Authentication required.");
+
+  const requestId = objectIdSchema.parse(req.params.requestId);
+  const { decision } = friendRespondSchema.parse(req.body);
+  const row = await DebateFriendRequestModel.findOne({
+    _id: requestId,
+    toUserId: user.id,
+  }).exec();
+  if (!row) throw new AppError(404, "REQUEST_NOT_FOUND", "Friend request not found.");
+
+  row.status = decision;
+  if (decision === "accepted") {
+    row.toRealName = user.fullName || "Debater";
+  }
+  await row.save();
+
+  res.status(200).json({
+    success: true,
+    data: {
+      id: row._id.toString(),
+      status: row.status,
+      otherAlias: row.fromAlias,
+      otherRealName: row.status === "accepted" ? row.fromRealName : null,
     },
   });
 });

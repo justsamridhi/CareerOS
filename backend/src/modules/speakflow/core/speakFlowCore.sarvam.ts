@@ -14,6 +14,7 @@ import {
 import type {
   DebatePosition,
   IDebateMessage,
+  IDebatePrismScorecard,
   IDebateReport,
   IPracticeFeedback,
   ITranscriptWord,
@@ -22,6 +23,7 @@ import type {
 } from "./speakSession.model.js";
 
 const SARVAM_STT_ENDPOINT = "https://api.sarvam.ai/speech-to-text";
+const SARVAM_SYSTEMONE_ENDPOINT = "https://api.sarvam.ai/v2/systemone";
 
 interface SttWordItem {
   word?: string;
@@ -372,6 +374,124 @@ export async function generateDebateReply(params: {
   const reply = res.data.choices?.[0]?.message?.content?.trim();
   if (!reply) return { ok: false, code: "EMPTY_OUTPUT" };
   return { ok: true, reply };
+}
+
+interface PrismScoreResponse {
+  model?: string;
+  answers?: Record<
+    string,
+    {
+      score?: number;
+      probabilities?: Record<string, number>;
+    }
+  >;
+}
+
+function clampFive(raw: number): number {
+  return Number(Math.min(5, Math.max(0, raw)).toFixed(1));
+}
+
+function tipForCriterion(key: "claim" | "evidence" | "rebuttal", score: number): string {
+  if (key === "claim") {
+    if (score >= 4) return "Your main claim is crisp and easy to follow.";
+    if (score >= 2.5) return "State your core claim in one clear opening sentence.";
+    return "Lead with a direct position before adding supporting points.";
+  }
+  if (key === "evidence") {
+    if (score >= 4) return "Good support — keep tying examples directly to your claim.";
+    if (score >= 2.5) return "Add one concrete real-world example or verifiable fact.";
+    return "Back your claim with an example, case study, or clear reason.";
+  }
+  if (score >= 4) return "Strong rebuttal — you addressed the opponent's point directly.";
+  if (score >= 2.5) return "Quote the opponent's claim before explaining why it falls short.";
+  return "Directly answer one argument from the opposing side in your next turn.";
+}
+
+/**
+ * Evaluates claim, evidence, and rebuttal using Sarvam Prism (POST /v2/systemone).
+ * All final numbers and weighted totals are calculated deterministically in code.
+ * Returns null gracefully if Prism is unavailable.
+ */
+export async function scoreDebateWithPrism(params: {
+  topic: string;
+  userPosition: DebatePosition;
+  history: IDebateMessage[];
+}): Promise<IDebatePrismScorecard | null> {
+  const userTranscript = params.history
+    .filter((m) => m.sender === "user")
+    .map((m) => m.content)
+    .join(" ")
+    .trim();
+  if (!userTranscript) return null;
+
+  const fullDialogue = params.history
+    .map((m) => `${m.sender === "user" ? "Debater" : "Opponent"}: ${m.content}`)
+    .join("\n")
+    .slice(0, 3500);
+
+  const res = await postSarvamJson<PrismScoreResponse>(
+    SARVAM_SYSTEMONE_ENDPOINT,
+    {
+      model: "sarvam-prism",
+      state: `Motion: ${params.topic}\nDebater side: ${params.userPosition.toUpperCase()}\n\n${fullDialogue}`,
+      questions: {
+        claim: {
+          type: "score",
+          instructions: "How clear and focused is the debater's main claim?",
+          criteria: ["missing", "weak", "developing", "strong", "excellent"],
+        },
+        evidence: {
+          type: "score",
+          instructions: "How well does the debater support claims with concrete reasoning or examples?",
+          criteria: ["missing", "weak", "developing", "strong", "excellent"],
+        },
+        rebuttal: {
+          type: "score",
+          instructions: "How directly does the debater respond to and counter the opponent's arguments?",
+          criteria: ["missing", "weak", "developing", "strong", "excellent"],
+        },
+      },
+    },
+    12_000,
+    0,
+  );
+
+  if (!res.ok) {
+    console.warn("[speakflow-core] prism scorecard unavailable", {
+      code: res.code,
+      status: res.status,
+      errorBody: res.errorBody,
+    });
+    return null;
+  }
+
+  const rawClaim = res.data.answers?.claim?.score;
+  const rawEvidence = res.data.answers?.evidence?.score;
+  const rawRebuttal = res.data.answers?.rebuttal?.score;
+  if (
+    typeof rawClaim !== "number" ||
+    typeof rawEvidence !== "number" ||
+    typeof rawRebuttal !== "number"
+  ) {
+    console.warn("[speakflow-core] prism scorecard missing numeric answers");
+    return null;
+  }
+
+  // Sarvam Prism returns expected level on the ordered 5-level criteria scale (0..4 or 1..5).
+  // Normalize deterministically to a 0..5 display scale and compute exact total /100 in code.
+  const normalize = (v: number) => clampFive(v <= 4 ? (v / 4) * 5 : v);
+  const claim = normalize(rawClaim);
+  const evidence = normalize(rawEvidence);
+  const rebuttal = normalize(rawRebuttal);
+  const totalScore = Math.round(((claim + evidence + rebuttal) / 15) * 100);
+
+  return {
+    claim: { score: claim, maxScore: 5, tip: tipForCriterion("claim", claim) },
+    evidence: { score: evidence, maxScore: 5, tip: tipForCriterion("evidence", evidence) },
+    rebuttal: { score: rebuttal, maxScore: 5, tip: tipForCriterion("rebuttal", rebuttal) },
+    totalScore,
+    model: "sarvam-prism",
+  };
 }
 
 export async function generateDebateReport(params: {

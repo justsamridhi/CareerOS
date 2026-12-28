@@ -13,6 +13,7 @@ import {
   generateDebateReply,
   generateDebateReport,
   generatePracticeFeedback,
+  scoreDebateWithPrism,
   transcribeAudioChunkWithSarvam,
 } from "./speakFlowCore.sarvam.js";
 import {
@@ -384,12 +385,19 @@ speakFlowCoreRouter.post(
       return;
     }
 
-    const reportRes = await generateDebateReport({
-      topic: session.topic,
-      userPosition: session.debatePosition ?? "for",
-      language: session.language,
-      history: session.debateMessages,
-    });
+    const [reportRes, prismScorecard] = await Promise.all([
+      generateDebateReport({
+        topic: session.topic,
+        userPosition: session.debatePosition ?? "for",
+        language: session.language,
+        history: session.debateMessages,
+      }),
+      scoreDebateWithPrism({
+        topic: session.topic,
+        userPosition: session.debatePosition ?? "for",
+        history: session.debateMessages,
+      }),
+    ]);
     if (!reportRes.ok) {
       // Keep all saved turns and mark status clearly so History never says "created".
       session.status = "summary_pending";
@@ -402,7 +410,9 @@ speakFlowCoreRouter.post(
       );
     }
 
-    session.debateReport = reportRes.report;
+    session.debateReport = prismScorecard
+      ? { ...reportRes.report, prismScorecard }
+      : reportRes.report;
     session.status = "completed";
     await session.save();
 

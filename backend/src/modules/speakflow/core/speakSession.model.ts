@@ -51,6 +51,14 @@ export interface IPracticeFeedback {
   } | null;
 }
 
+export interface IDebatePrismScorecard {
+  claim: { score: number; maxScore: 5; tip: string };
+  evidence: { score: number; maxScore: 5; tip: string };
+  rebuttal: { score: number; maxScore: 5; tip: string };
+  totalScore: number;
+  model: "sarvam-prism";
+}
+
 export interface IDebateReport {
   mainArgument: string;
   didWell?: string;
@@ -67,6 +75,7 @@ export interface IDebateReport {
   };
   improvement: string;
   nextPractice?: string;
+  prismScorecard?: IDebatePrismScorecard;
 }
 
 export interface IDebateMessage {

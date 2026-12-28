@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { env } from "../src/config/env.js";
 import {
   generateDebateReport,
+  scoreDebateWithPrism,
   verifyPracticeFeedbackQuotes,
 } from "../src/modules/speakflow/core/speakFlowCore.sarvam.js";
 import {
@@ -287,6 +288,59 @@ describe("generateDebateReport error handling and grounded summary", () => {
       expect(res.report.weakestClaim?.evidenceToFind).toContain("case study");
       expect(res.report.nextPractice).toContain("rebuttal");
     }
+  });
+
+  it("scores claim, evidence, and rebuttal with Sarvam Prism and calculates total in code", async () => {
+    const prevKey = env.SARVAM_API_KEY;
+    env.SARVAM_API_KEY = "test-key";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          model: "sarvam-prism",
+          answers: {
+            claim: { score: 3.2 },
+            evidence: { score: 2.4 },
+            rebuttal: { score: 4.0 },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const card = await scoreDebateWithPrism({
+      topic: "Remote work",
+      userPosition: "for",
+      history: sampleHistory,
+    });
+    env.SARVAM_API_KEY = prevKey;
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "https://api.sarvam.ai/v2/systemone",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(card).not.toBeNull();
+    expect(card?.claim.score).toBe(4);
+    expect(card?.evidence.score).toBe(3);
+    expect(card?.rebuttal.score).toBe(5);
+    expect(card?.totalScore).toBe(80);
+    expect(card?.model).toBe("sarvam-prism");
+  });
+
+  it("returns null gracefully when Sarvam Prism fails", async () => {
+    const prevKey = env.SARVAM_API_KEY;
+    env.SARVAM_API_KEY = "test-key";
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Service Unavailable", { status: 503 }),
+    );
+
+    const card = await scoreDebateWithPrism({
+      topic: "Remote work",
+      userPosition: "for",
+      history: sampleHistory,
+    });
+    env.SARVAM_API_KEY = prevKey;
+
+    expect(card).toBeNull();
   });
 });
 

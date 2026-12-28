@@ -56,6 +56,14 @@ export interface DebateMessageDto {
   timestamp: string;
 }
 
+export interface DebatePrismScorecardDto {
+  claim: { score: number; maxScore: 5; tip: string };
+  evidence: { score: number; maxScore: 5; tip: string };
+  rebuttal: { score: number; maxScore: 5; tip: string };
+  totalScore: number;
+  model: "sarvam-prism";
+}
+
 export interface DebateReportDto {
   mainArgument: string;
   didWell?: string;
@@ -72,6 +80,7 @@ export interface DebateReportDto {
   };
   improvement: string;
   nextPractice?: string;
+  prismScorecard?: DebatePrismScorecardDto;
 }
 
 export interface SpeakSessionDto {

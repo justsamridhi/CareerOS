@@ -10,6 +10,8 @@ export const seatSlotSchema = z.enum(["for-1", "for-2", "against-1", "against-2"
 
 export const createDebateSessionSchema = z.object({
   mode: z.enum(["live_2v2", "ai_practice"]),
+  visibility: z.enum(["public", "private"]).default("public"),
+  alias: z.string().trim().min(2).max(32).optional(),
   topicId: z.string().trim().max(80).optional(),
   customMotion: z.string().trim().min(10).max(300).optional(),
   language: z.enum(SUPPORTED_LANGUAGE_CODES).default("en-IN"),
@@ -20,8 +22,23 @@ export const createDebateSessionSchema = z.object({
 
 export const joinDebateSchema = z.object({
   role: z.enum(["debater", "audience"]),
+  alias: z.string().trim().min(2).max(32).optional(),
   seatSlot: seatSlotSchema.optional(),
   transcriptionConsent: z.boolean().default(false),
+});
+
+export const safetyActionSchema = z.object({
+  targetParticipantId: objectIdSchema,
+  action: z.enum(["mute", "report", "block"]),
+  reason: z.string().trim().max(300).default(""),
+});
+
+export const friendRequestSchema = z.object({
+  targetParticipantId: objectIdSchema,
+});
+
+export const friendRespondSchema = z.object({
+  decision: z.enum(["accepted", "declined"]),
 });
 
 export const savePreparationSchema = z.object({

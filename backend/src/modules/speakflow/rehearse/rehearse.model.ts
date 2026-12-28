@@ -17,6 +17,7 @@ export interface IRehearseMessage {
 }
 
 export interface IRehearseReport {
+  whatWentWell?: string;
   goalsStatus: Array<{
     goal: string;
     status: "met" | "not_yet";
@@ -28,6 +29,7 @@ export interface IRehearseReport {
     improved: string;
     reason: string;
   } | null;
+  nextStep?: string;
   paceWpm: number | null;
   fillerWordCount: number | null;
   detectedFillers: Array<{ phrase: string; count: number }>;

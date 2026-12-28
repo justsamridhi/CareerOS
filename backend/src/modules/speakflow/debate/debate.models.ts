@@ -20,6 +20,8 @@ import type {
 export interface IDebateSession {
   hostId: Types.ObjectId;
   mode: DebateMode;
+  visibility: "public" | "private";
+  inviteCode: string | null;
   topicId: string | null;
   category: DebateCategory;
   motion: string;
@@ -49,6 +51,8 @@ const debateSessionSchema = new Schema<IDebateSession>(
   {
     hostId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     mode: { type: String, enum: ["live_2v2", "ai_practice", "quick_3turn"], required: true },
+    visibility: { type: String, enum: ["public", "private"], default: "public", required: true },
+    inviteCode: { type: String, default: null, trim: true, uppercase: true, maxlength: 16 },
     topicId: { type: String, default: null },
     category: {
       type: String,
@@ -110,7 +114,11 @@ const debateSessionSchema = new Schema<IDebateSession>(
   { collection: "debate_sessions", timestamps: true },
 );
 
-debateSessionSchema.index({ status: 1, mode: 1, createdAt: -1 });
+debateSessionSchema.index({ status: 1, mode: 1, visibility: 1, createdAt: -1 });
+debateSessionSchema.index(
+  { inviteCode: 1 },
+  { unique: true, partialFilterExpression: { inviteCode: { $type: "string" } } },
+);
 
 export type DebateSessionDoc = HydratedDocument<IDebateSession>;
 export const DebateSessionModel: Model<IDebateSession> = mongoose.models.DebateSession
@@ -124,6 +132,8 @@ export interface IDebateParticipant {
   sessionId: Types.ObjectId;
   userId: Types.ObjectId | null;
   displayName: string;
+  alias: string | null;
+  isMuted: boolean;
   role: DebateParticipantRole;
   team: DebateTeam | null;
   seatSlot: DebateSeatSlot | null;
@@ -137,6 +147,8 @@ const debateParticipantSchema = new Schema<IDebateParticipant>(
     sessionId: { type: Schema.Types.ObjectId, ref: "DebateSession", required: true, index: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", default: null },
     displayName: { type: String, required: true, trim: true, maxlength: 60 },
+    alias: { type: String, default: null, trim: true, maxlength: 40 },
+    isMuted: { type: Boolean, default: false },
     role: {
       type: String,
       enum: ["debater", "audience", "ai_debater", "moderator"],
@@ -341,4 +353,73 @@ const debateReportSchema = new Schema<IDebateReport>(
 export const DebateReportModel: Model<IDebateReport> = mongoose.models.DebateReport
   ? mongoose.model<IDebateReport>("DebateReport")
   : mongoose.model<IDebateReport>("DebateReport", debateReportSchema);
+
+/* -------------------------------------------------------------------------- */
+/* 7. Moderation Safety Actions (Mute, Report, Block)                         */
+/* -------------------------------------------------------------------------- */
+export interface IDebateSafetyAction {
+  sessionId: Types.ObjectId;
+  actorId: Types.ObjectId;
+  targetParticipantId: Types.ObjectId;
+  targetUserId: Types.ObjectId | null;
+  action: "mute" | "report" | "block";
+  reason: string;
+  createdAt: Date;
+}
+
+const debateSafetyActionSchema = new Schema<IDebateSafetyAction>(
+  {
+    sessionId: { type: Schema.Types.ObjectId, ref: "DebateSession", required: true, index: true },
+    actorId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    targetParticipantId: { type: Schema.Types.ObjectId, ref: "DebateParticipant", required: true },
+    targetUserId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    action: { type: String, enum: ["mute", "report", "block"], required: true },
+    reason: { type: String, default: "", trim: true, maxlength: 300 },
+  },
+  { collection: "debate_safety_actions", timestamps: { createdAt: true, updatedAt: false } },
+);
+
+debateSafetyActionSchema.index({ actorId: 1, targetUserId: 1, action: 1 });
+
+export const DebateSafetyActionModel: Model<IDebateSafetyAction> = mongoose.models
+  .DebateSafetyAction
+  ? mongoose.model<IDebateSafetyAction>("DebateSafetyAction")
+  : mongoose.model<IDebateSafetyAction>("DebateSafetyAction", debateSafetyActionSchema);
+
+/* -------------------------------------------------------------------------- */
+/* 8. Mutual-Consent Friend Requests (identity revealed ONLY if both accept)  */
+/* -------------------------------------------------------------------------- */
+export interface IDebateFriendRequest {
+  sessionId: Types.ObjectId;
+  fromUserId: Types.ObjectId;
+  toUserId: Types.ObjectId;
+  fromAlias: string;
+  toAlias: string;
+  fromRealName: string;
+  toRealName: string;
+  status: "pending" | "accepted" | "declined";
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const debateFriendRequestSchema = new Schema<IDebateFriendRequest>(
+  {
+    sessionId: { type: Schema.Types.ObjectId, ref: "DebateSession", required: true },
+    fromUserId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    toUserId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    fromAlias: { type: String, required: true, trim: true, maxlength: 40 },
+    toAlias: { type: String, required: true, trim: true, maxlength: 40 },
+    fromRealName: { type: String, required: true, trim: true, maxlength: 80 },
+    toRealName: { type: String, required: true, trim: true, maxlength: 80 },
+    status: { type: String, enum: ["pending", "accepted", "declined"], default: "pending" },
+  },
+  { collection: "debate_friend_requests", timestamps: true },
+);
+
+debateFriendRequestSchema.index({ fromUserId: 1, toUserId: 1, sessionId: 1 }, { unique: true });
+
+export const DebateFriendRequestModel: Model<IDebateFriendRequest> = mongoose.models
+  .DebateFriendRequest
+  ? mongoose.model<IDebateFriendRequest>("DebateFriendRequest")
+  : mongoose.model<IDebateFriendRequest>("DebateFriendRequest", debateFriendRequestSchema);
 
