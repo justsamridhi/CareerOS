@@ -672,7 +672,7 @@ describe("CareerOS frontend pages", () => {
     expect(screen.getByRole("button", { name: "Healthcare" })).toBeInTheDocument();
     unmount();
 
-    // Legacy ?tab=debate link opens SpeakFlow directly on Debate -> AI Debate
+    // Legacy ?tab=debate link opens SpeakFlow directly on Debate with single side menu
     render(
       <MemoryRouter initialEntries={["/workspace?tab=debate"]}>
         <WorkspacePage />
@@ -686,12 +686,13 @@ describe("CareerOS frontend pages", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByRole("tab", { name: "AI Debate" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(screen.getByRole("tab", { name: "Live Rooms" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Start debate/i })).toBeInTheDocument();
+    for (const label of ["Rehearse", "Debate", "Dictionary", "History"]) {
+      expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
+    }
+    expect(screen.getByRole("heading", { name: "Debate the AI" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Live Rooms" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("heading", { name: "Debate the AI" }));
+    expect(screen.getByRole("button", { name: /^Continue$/i })).toBeInTheDocument();
   });
 
   it("renders Help me choose in Career Explorer, keeps answers on failure, and shows matched/missing skills", async () => {
