@@ -75,6 +75,21 @@ const DEBATE_EXAMPLES = [
   "Four-day work weeks should become standard across industries.",
 ];
 
+function formatSessionStatus(status: SpeakSessionDto["status"]): string {
+  switch (status) {
+    case "in_progress":
+      return "In progress";
+    case "summary_pending":
+      return "Summary pending";
+    case "transcribed":
+      return "Transcribed";
+    case "completed":
+      return "Completed";
+    default:
+      return "Created";
+  }
+}
+
 function formatSeconds(total: number): string {
   const mins = Math.floor(total / 60);
   const secs = Math.max(0, Math.floor(total % 60));
@@ -486,6 +501,19 @@ export function SpeakFlowCorePanel({ initialMode = "practice" }: SpeakFlowCorePa
       }
     }
 
+    setDebateLoading(false);
+  };
+
+  const handleRetryDebateSummary = async () => {
+    if (!debateSession || debateLoading) return;
+    setDebateError(null);
+    setDebateLoading(true);
+    const completeRes = await speakFlowCoreApi.completeDebate(debateSession.id);
+    if (completeRes.ok) {
+      setDebateSession(completeRes.data.session);
+    } else {
+      setDebateError(completeRes.message);
+    }
     setDebateLoading(false);
   };
 
@@ -1260,6 +1288,22 @@ export function SpeakFlowCorePanel({ initialMode = "practice" }: SpeakFlowCorePa
                 </form>
               )}
 
+              {/* Retry summary when all 3 turns are saved but report is missing */}
+              {userDebateTurns >= 3 && !debateSession.debateReport && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#2E6F9E]/25 bg-[#DCEBF5]/45 p-3 text-xs text-[#0B2545]">
+                  <span>All 3 turns are saved. Retry to generate your debate summary.</span>
+                  <button
+                    type="button"
+                    disabled={debateLoading}
+                    onClick={() => void handleRetryDebateSummary()}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0B2545] px-4 py-1.5 font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E] disabled:opacity-50"
+                  >
+                    {debateLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                    <span>Retry summary</span>
+                  </button>
+                </div>
+              )}
+
               {/* Final debate report */}
               {debateSession.debateReport && (
                 <div className="rounded-2xl border border-[#2E6F9E]/25 bg-[#FAF6F0] p-5">
@@ -1268,19 +1312,51 @@ export function SpeakFlowCorePanel({ initialMode = "practice" }: SpeakFlowCorePa
                   </p>
                   <div className="mt-3 space-y-3 text-sm text-[#1E242B]">
                     <div>
-                      <p className="text-xs font-semibold text-[#0B2545]">Your main argument</p>
-                      <p className="mt-0.5">{debateSession.debateReport.mainArgument}</p>
+                      <p className="text-xs font-semibold text-emerald-800">What you did well</p>
+                      <p className="mt-0.5 text-xs">
+                        {debateSession.debateReport.didWell ??
+                          debateSession.debateReport.strength.explanation}
+                      </p>
+                      {debateSession.debateReport.strength.evidenceQuote && (
+                        <blockquote className="mt-1 border-l-2 border-emerald-400 pl-3 text-xs italic text-[#45515E]">
+                          “{debateSession.debateReport.strength.evidenceQuote}”
+                        </blockquote>
+                      )}
                     </div>
+                    {debateSession.debateReport.weakestClaim && (
+                      <div className="space-y-1.5 rounded-xl border border-[#0B2545]/10 bg-white/80 p-3 text-xs">
+                        <p className="font-semibold text-[#0B2545]">
+                          Weakest claim{" "}
+                          <span className="ml-1 rounded-full bg-[#DCEBF5] px-2 py-0.5 text-[10px] font-semibold uppercase text-[#2E6F9E]">
+                            Missing: {debateSession.debateReport.weakestClaim.missing}
+                          </span>
+                        </p>
+                        {debateSession.debateReport.weakestClaim.quote && (
+                          <blockquote className="border-l-2 border-amber-400 pl-3 italic text-[#45515E]">
+                            “{debateSession.debateReport.weakestClaim.quote}”
+                          </blockquote>
+                        )}
+                        <p className="text-[#45515E]">
+                          {debateSession.debateReport.weakestClaim.explanation}
+                        </p>
+                        <p>
+                          <strong className="text-[#0B2545]">Stronger version:</strong>{" "}
+                          {debateSession.debateReport.weakestClaim.strongerVersion}
+                        </p>
+                        {debateSession.debateReport.weakestClaim.evidenceToFind && (
+                          <p className="text-[#5A6470]">
+                            <strong className="text-[#0B2545]">Evidence to find:</strong>{" "}
+                            {debateSession.debateReport.weakestClaim.evidenceToFind}
+                          </p>
+                        )}
+                      </div>
+                    )}
                     <div>
-                      <p className="text-xs font-semibold text-emerald-800">Strongest moment</p>
-                      <blockquote className="mt-1 border-l-2 border-emerald-400 pl-3 text-xs italic text-[#45515E]">
-                        “{debateSession.debateReport.strength.evidenceQuote}”
-                      </blockquote>
-                      <p className="mt-1 text-xs">{debateSession.debateReport.strength.explanation}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold text-[#2E6F9E]">Next improvement</p>
-                      <p className="mt-0.5 text-xs">{debateSession.debateReport.improvement}</p>
+                      <p className="text-xs font-semibold text-[#2E6F9E]">Practise next</p>
+                      <p className="mt-0.5 text-xs">
+                        {debateSession.debateReport.nextPractice ??
+                          debateSession.debateReport.improvement}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -1343,7 +1419,8 @@ export function SpeakFlowCorePanel({ initialMode = "practice" }: SpeakFlowCorePa
                     </p>
                     <p className="mt-0.5 text-sm font-semibold text-[#0B2545]">{item.topic}</p>
                     <p className="mt-0.5 text-[11px] text-[#5A6470]">
-                      {new Date(item.createdAt).toLocaleString()} · Status: {item.status}
+                      {new Date(item.createdAt).toLocaleString()} · Status:{" "}
+                      {formatSessionStatus(item.status)}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

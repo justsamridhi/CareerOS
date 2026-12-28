@@ -147,6 +147,19 @@ export function AiDebatePanel({ language }: AiDebatePanelProps) {
     setBusy(false);
   };
 
+  const handleRetrySummary = async () => {
+    if (!session || busy) return;
+    setError(null);
+    setBusy(true);
+    const done = await speakFlowCoreApi.completeDebate(session.id);
+    if (done.ok) {
+      setSession(done.data.session);
+    } else {
+      setError(done.message);
+    }
+    setBusy(false);
+  };
+
   const handleListen = async (text: string) => {
     setTtsNotice(null);
     const res = await speakFlowCoreApi.synthesizeTts({
@@ -401,21 +414,62 @@ export function AiDebatePanel({ language }: AiDebatePanelProps) {
             </div>
           )}
 
+          {userTurns >= 3 && !session.debateReport && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#2E6F9E]/25 bg-[#DCEBF5]/45 p-3 text-xs text-[#0B2545]">
+              <span>All 3 turns are saved. Ready to generate your summary.</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleRetrySummary()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0B2545] px-4 py-1.5 font-semibold text-[#FAF6F0] hover:bg-[#2E6F9E] disabled:opacity-50"
+              >
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Retry summary</span>
+              </button>
+            </div>
+          )}
+
           {session.debateReport && (
-            <div className="space-y-2.5 rounded-2xl border border-[#2E6F9E]/25 bg-[#FAF6F0] p-4 text-xs">
+            <div className="space-y-3 rounded-2xl border border-[#2E6F9E]/25 bg-[#FAF6F0] p-4 text-xs">
               <p className="font-semibold tracking-wider text-[#2E6F9E] uppercase">Debate Report</p>
               <p>
-                <strong className="text-[#0B2545]">Claim:</strong>{" "}
-                {session.debateReport.mainArgument}
+                <strong className="text-[#0B2545]">What you did well:</strong>{" "}
+                {session.debateReport.didWell ?? session.debateReport.strength.explanation}
               </p>
+              {session.debateReport.strength.evidenceQuote && (
+                <blockquote className="border-l-2 border-emerald-500 pl-3 italic text-[#45515E]">
+                  “{session.debateReport.strength.evidenceQuote}”
+                </blockquote>
+              )}
+              {session.debateReport.weakestClaim && (
+                <div className="space-y-1.5 rounded-xl border border-[#0B2545]/10 bg-white/80 p-3">
+                  <p className="font-semibold text-[#0B2545]">
+                    Weakest claim{" "}
+                    <span className="ml-1 rounded-full bg-[#DCEBF5] px-2 py-0.5 text-[10px] font-semibold uppercase text-[#2E6F9E]">
+                      Missing: {session.debateReport.weakestClaim.missing}
+                    </span>
+                  </p>
+                  {session.debateReport.weakestClaim.quote && (
+                    <blockquote className="border-l-2 border-amber-400 pl-3 italic text-[#45515E]">
+                      “{session.debateReport.weakestClaim.quote}”
+                    </blockquote>
+                  )}
+                  <p className="text-[#45515E]">{session.debateReport.weakestClaim.explanation}</p>
+                  <p>
+                    <strong className="text-[#0B2545]">Stronger version:</strong>{" "}
+                    {session.debateReport.weakestClaim.strongerVersion}
+                  </p>
+                  {session.debateReport.weakestClaim.evidenceToFind && (
+                    <p className="text-[#5A6470]">
+                      <strong className="text-[#0B2545]">Evidence to find:</strong>{" "}
+                      {session.debateReport.weakestClaim.evidenceToFind}
+                    </p>
+                  )}
+                </div>
+              )}
               <p>
-                <strong className="text-[#0B2545]">Evidence:</strong> “
-                {session.debateReport.strength.evidenceQuote}” —{" "}
-                {session.debateReport.strength.explanation}
-              </p>
-              <p>
-                <strong className="text-[#0B2545]">One improvement:</strong>{" "}
-                {session.debateReport.improvement}
+                <strong className="text-[#0B2545]">Practise next:</strong>{" "}
+                {session.debateReport.nextPractice ?? session.debateReport.improvement}
               </p>
             </div>
           )}

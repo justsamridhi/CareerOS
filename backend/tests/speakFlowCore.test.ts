@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { verifyPracticeFeedbackQuotes } from "../src/modules/speakflow/core/speakFlowCore.sarvam.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { env } from "../src/config/env.js";
+import {
+  generateDebateReport,
+  verifyPracticeFeedbackQuotes,
+} from "../src/modules/speakflow/core/speakFlowCore.sarvam.js";
 import {
   compareSpeakingAttempts,
   computeSpeakingMeasures,
@@ -114,6 +118,175 @@ describe("SpeakFlow Core deterministic metrics, quote validation, and retry comp
     });
     expect(measures.wordCount).toBe(8);
     expect(measures.paceWpm).toBe(16);
+  });
+});
+
+describe("generateDebateReport error handling and grounded summary", () => {
+  const sampleHistory = [
+    {
+      sender: "user" as const,
+      content: "Remote work saves commuting time so engineers can focus deeply.",
+      turnNumber: 1,
+      timestamp: new Date(),
+    },
+    {
+      sender: "assistant" as const,
+      content: "Early-career engineers may miss informal mentoring in remote setups.",
+      turnNumber: 1,
+      timestamp: new Date(),
+    },
+    {
+      sender: "user" as const,
+      content: "Companies can fix that with scheduled pairing sessions.",
+      turnNumber: 2,
+      timestamp: new Date(),
+    },
+  ];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("returns EMPTY_OR_TRUNCATED when AI returns empty content", async () => {
+    const prevKey = env.SARVAM_API_KEY;
+    env.SARVAM_API_KEY = "test-key";
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "" } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const res = await generateDebateReport({
+      topic: "Remote work",
+      userPosition: "for",
+      language: "en-IN",
+      history: sampleHistory,
+    });
+    env.SARVAM_API_KEY = prevKey;
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("EMPTY_OR_TRUNCATED");
+  });
+
+  it("returns INVALID_OUTPUT when AI returns invalid JSON or invalid schema", async () => {
+    const prevKey = env.SARVAM_API_KEY;
+    env.SARVAM_API_KEY = "test-key";
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ finish_reason: "stop", message: { content: "not valid json" } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const resJson = await generateDebateReport({
+      topic: "Remote work",
+      userPosition: "for",
+      language: "en-IN",
+      history: sampleHistory,
+    });
+    expect(resJson.ok).toBe(false);
+    if (!resJson.ok) expect(resJson.code).toBe("INVALID_OUTPUT");
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: "stop",
+              message: { content: JSON.stringify({ mainArgument: "Too short" }) },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const resSchema = await generateDebateReport({
+      topic: "Remote work",
+      userPosition: "for",
+      language: "en-IN",
+      history: sampleHistory,
+    });
+    env.SARVAM_API_KEY = prevKey;
+
+    expect(resSchema.ok).toBe(false);
+    if (!resSchema.ok) expect(resSchema.code).toBe("INVALID_OUTPUT");
+  });
+
+  it("returns TIMEOUT when AI call aborts on timeout", async () => {
+    const prevKey = env.SARVAM_API_KEY;
+    env.SARVAM_API_KEY = "test-key";
+    const abortErr = new Error("Request aborted");
+    abortErr.name = "AbortError";
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(abortErr);
+
+    const res = await generateDebateReport({
+      topic: "Remote work",
+      userPosition: "for",
+      language: "en-IN",
+      history: sampleHistory,
+    });
+    env.SARVAM_API_KEY = prevKey;
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("TIMEOUT");
+  });
+
+  it("returns richer structured summary and strips fabricated quotes", async () => {
+    const prevKey = env.SARVAM_API_KEY;
+    env.SARVAM_API_KEY = "test-key";
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify({
+                  mainArgument: "Remote work supports deep focus and can include pairing.",
+                  didWell: "You linked remote work directly to fewer interruptions.",
+                  strength: {
+                    evidenceQuote: "saves commuting time",
+                    explanation: "Clear practical benefit.",
+                  },
+                  weakestClaim: {
+                    quote: "invented phrase not in transcript",
+                    missing: "example",
+                    explanation: "Pairing sessions were asserted without a concrete example.",
+                    strongerVersion: "Scheduled pairing can help when teams pair juniors with mentors each week.",
+                    evidenceToFind: "Look for a team case study or survey on remote mentoring.",
+                  },
+                  improvement: "Back your rebuttal with a concrete example.",
+                  nextPractice: "Give one 2-sentence rebuttal using a real example.",
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const res = await generateDebateReport({
+      topic: "Remote work",
+      userPosition: "for",
+      language: "en-IN",
+      history: sampleHistory,
+    });
+    env.SARVAM_API_KEY = prevKey;
+
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.report.didWell).toContain("fewer interruptions");
+      expect(res.report.strength.evidenceQuote).toBe("saves commuting time");
+      expect(res.report.weakestClaim?.quote).toBe("");
+      expect(res.report.weakestClaim?.missing).toBe("example");
+      expect(res.report.weakestClaim?.evidenceToFind).toContain("case study");
+      expect(res.report.nextPractice).toContain("rebuttal");
+    }
   });
 });
 

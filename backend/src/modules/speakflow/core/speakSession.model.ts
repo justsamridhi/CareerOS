@@ -53,11 +53,20 @@ export interface IPracticeFeedback {
 
 export interface IDebateReport {
   mainArgument: string;
+  didWell?: string;
   strength: {
     evidenceQuote: string;
     explanation: string;
   };
+  weakestClaim?: {
+    quote: string;
+    missing: "reason" | "example" | "rebuttal";
+    explanation: string;
+    strongerVersion: string;
+    evidenceToFind?: string;
+  };
   improvement: string;
+  nextPractice?: string;
 }
 
 export interface IDebateMessage {
@@ -73,7 +82,7 @@ export interface ISpeakSession {
   purpose: SpeakPurpose | null;
   topic: string;
   language: SpeakLanguage;
-  status: "created" | "transcribed" | "completed";
+  status: "created" | "in_progress" | "transcribed" | "summary_pending" | "completed";
   transcript: string;
   transcriptWords: ITranscriptWord[];
   recordingDurationSeconds: number | null;
@@ -102,7 +111,7 @@ const speakSessionSchema = new Schema<ISpeakSession>(
     language: { type: String, enum: ["en-IN", "hi-IN"], default: "en-IN", required: true },
     status: {
       type: String,
-      enum: ["created", "transcribed", "completed"],
+      enum: ["created", "in_progress", "transcribed", "summary_pending", "completed"],
       default: "created",
       required: true,
     },

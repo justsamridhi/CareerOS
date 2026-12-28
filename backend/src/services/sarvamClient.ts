@@ -263,6 +263,7 @@ export async function callSarvam105b(
         attempt: i + 1,
         code: res.code,
         status: res.status,
+        errorBody: res.errorBody,
       });
       // Do not retry permanent 4xx errors, quota exhaustion, auth errors, or rate limits.
       if (

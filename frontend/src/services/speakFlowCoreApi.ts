@@ -58,11 +58,20 @@ export interface DebateMessageDto {
 
 export interface DebateReportDto {
   mainArgument: string;
+  didWell?: string;
   strength: {
     evidenceQuote: string;
     explanation: string;
   };
+  weakestClaim?: {
+    quote: string;
+    missing: "reason" | "example" | "rebuttal";
+    explanation: string;
+    strongerVersion: string;
+    evidenceToFind?: string;
+  };
   improvement: string;
+  nextPractice?: string;
 }
 
 export interface SpeakSessionDto {
@@ -71,7 +80,7 @@ export interface SpeakSessionDto {
   purpose: SpeakPurpose | null;
   topic: string;
   language: SpeakLanguage;
-  status: "created" | "transcribed" | "completed";
+  status: "created" | "in_progress" | "transcribed" | "summary_pending" | "completed";
   transcript: string;
   transcriptWords: TranscriptWordDto[];
   recordingDurationSeconds: number | null;

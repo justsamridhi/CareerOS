@@ -20,7 +20,6 @@ const WORKSPACE_TILES = [
     title: "Career Explorer",
     description: "Discover career fields and compare real job roles.",
     to: "/workspace?tab=explorer",
-    status: "Live",
     icon: Compass,
   },
   {
@@ -28,7 +27,6 @@ const WORKSPACE_TILES = [
     title: "Job Simulator",
     description: "Experience realistic role-specific tasks and assignments.",
     to: "/workspace?tab=simulator",
-    status: "Preview",
     icon: Code2,
   },
   {
@@ -36,7 +34,6 @@ const WORKSPACE_TILES = [
     title: "SpeakFlow",
     description: "Practise interviews, spontaneous speaking and structured debates.",
     to: "/workspace?tab=speakflow",
-    status: "Coming soon",
     icon: Mic,
   },
   {
@@ -44,17 +41,16 @@ const WORKSPACE_TILES = [
     title: "RepoLens",
     description: "Understand GitHub repositories, architecture and data flow.",
     to: "/workspace?tab=repolens",
-    status: "Preview",
     icon: GitBranch,
   },
 ] as const;
 
 const COMPANION_CAPABILITIES = [
-  "Career exploration and recommendations",
-  "Questions about roles, skills and direction",
-  "Resume and profile improvement",
-  "Interview preparation",
-  "Guidance based on your saved profile",
+  "Voice-first AI Companion across 11 Indian languages",
+  "Personal Brand Builder and editable Brand Profile",
+  "Communication frameworks and constructive feedback",
+  "Emotional intelligence and conflict-resolution practice",
+  "Multilingual Content Studio for localized intros",
 ] as const;
 
 function DashboardSkeleton() {
@@ -186,9 +182,6 @@ export function DashboardPage() {
                         <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#2E6F9E]/20 bg-white/75 text-[#2E6F9E] transition-all duration-200 group-hover:scale-105 group-hover:bg-[#0B2545] group-hover:text-[#FAF6F0]">
                           <Icon className="h-5 w-5" aria-hidden="true" />
                         </span>
-                        <span className="rounded-full border border-[#2E6F9E]/18 bg-white/75 px-2.5 py-0.5 text-xs font-medium text-[#0B2545]/85">
-                          {tile.status}
-                        </span>
                       </div>
                       <h3 className="mt-5 text-[1.15rem] font-semibold tracking-tight text-[#0B2545] transition-colors group-hover:text-[#2E6F9E]">
                         {tile.title}
@@ -224,15 +217,12 @@ export function DashboardPage() {
                   <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#2E6F9E]/20 bg-white/80 text-[#2E6F9E] transition-all duration-200 group-hover:bg-[#0B2545] group-hover:text-[#FAF6F0]">
                     <Sparkles className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <span className="rounded-full border border-[#2E6F9E]/20 bg-white/75 px-3 py-1 text-xs font-semibold text-[#2E6F9E]">
-                    Live
-                  </span>
                 </div>
                 <h2 className="mt-5 text-[1.4rem] font-semibold tracking-tight text-[#0B2545]">
                   Meet your CareerOS AI Companion
                 </h2>
                 <p className="mt-2 text-[15px] leading-relaxed text-[#3D4A57]">
-                  Practise interviews, polish answers and speak naturally in supported Indian languages.
+                  Build self-awareness, emotional intelligence, your personal brand, and localized intros in your language.
                 </p>
 
                 <ul className="mt-5 space-y-2.5 text-sm text-[#1E242B]">

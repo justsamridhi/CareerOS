@@ -7,6 +7,7 @@ import {
   type AuthenticatedRequest,
 } from "../../../middleware/auth.js";
 import { AppError } from "../../../middleware/errorHandler.js";
+import { mapSarvamErrorToHttp } from "../../../services/sarvamClient.js";
 import { synthesizeCharacterSpeech } from "../soft-skills/speakflowSarvam.service.js";
 import {
   generateDebateReply,
@@ -314,6 +315,9 @@ speakFlowCoreRouter.post(
       turnNumber,
       timestamp: new Date(),
     });
+    // Persist the user's turn before calling the AI so turns are never lost on failure.
+    session.status = "in_progress";
+    await session.save();
 
     const aiRes = await generateDebateReply({
       topic: session.topic,
@@ -323,10 +327,11 @@ speakFlowCoreRouter.post(
     });
 
     if (!aiRes.ok) {
+      const mapped = mapSarvamErrorToHttp(aiRes.code);
       throw new AppError(
-        aiRes.code === "RATE_LIMITED" ? 429 : 502,
+        mapped.status,
         aiRes.code,
-        "Could not generate the counterargument right now. Please retry.",
+        "Could not generate the counterargument right now. Your turn is saved — please retry.",
       );
     }
 
@@ -336,6 +341,7 @@ speakFlowCoreRouter.post(
       turnNumber,
       timestamp: new Date(),
     });
+    session.status = turnNumber >= 3 ? "summary_pending" : "in_progress";
     await session.save();
 
     let audioBase64: string | null = null;
@@ -385,10 +391,14 @@ speakFlowCoreRouter.post(
       history: session.debateMessages,
     });
     if (!reportRes.ok) {
+      // Keep all saved turns and mark status clearly so History never says "created".
+      session.status = "summary_pending";
+      await session.save();
+      const mapped = mapSarvamErrorToHttp(reportRes.code);
       throw new AppError(
-        reportRes.code === "RATE_LIMITED" ? 429 : 502,
+        mapped.status,
         reportRes.code,
-        "Could not generate the debate summary right now. Please retry.",
+        "Could not generate the debate summary right now. All your turns are saved — click Retry summary to try again.",
       );
     }
 
