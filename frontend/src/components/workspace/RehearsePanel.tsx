@@ -255,9 +255,22 @@ export function RehearsePanel({ language }: RehearsePanelProps) {
   return (
     <div className="space-y-5">
       {error && (
-        <p role="alert" className="rounded-xl border border-red-200 bg-red-50/90 p-3 text-xs text-red-800">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50/90 p-3 text-xs text-red-800"
+        >
+          <span>{error}</span>
+          {stage === "prompt" && preparingFor.trim().length >= 3 && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={(e) => void handleBuildBrief(e as unknown as FormEvent)}
+              className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-white px-3 py-1 font-semibold text-red-800 hover:bg-red-50 disabled:opacity-50"
+            >
+              <RefreshCw className="h-3 w-3" /> Retry
+            </button>
+          )}
+        </div>
       )}
 
       {stage === "prompt" && (
