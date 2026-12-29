@@ -233,6 +233,7 @@ export async function callSarvam105b(
 ): Promise<{ ok: true; content: string } | { ok: false; code: string }> {
   const retryBudget = params.retryMaxTokens ?? Math.min(8000, Math.round(params.maxTokens * 1.6));
   const attempts = [params.maxTokens, retryBudget];
+  let sawEmptyOrTruncated = false;
 
   for (let i = 0; i < attempts.length; i++) {
     const budget = attempts[i]!;
@@ -276,7 +277,12 @@ export async function callSarvam105b(
       ) {
         return { ok: false, code: res.code };
       }
-      if (i === attempts.length - 1) return { ok: false, code: res.code };
+      if (i === attempts.length - 1) {
+        if (sawEmptyOrTruncated && res.code === "INVALID_JSON") {
+          return { ok: false, code: "EMPTY_OR_TRUNCATED" };
+        }
+        return { ok: false, code: res.code };
+      }
       await sleep(computeBackoffMs(i));
       continue;
     }
@@ -297,6 +303,8 @@ export async function callSarvam105b(
     if (content && finishReason !== "length") {
       return { ok: true, content };
     }
+
+    sawEmptyOrTruncated = true;
 
     if (i < attempts.length - 1) {
       console.warn(`[sarvam-105b:${params.label}] retrying with higher max_tokens`, {

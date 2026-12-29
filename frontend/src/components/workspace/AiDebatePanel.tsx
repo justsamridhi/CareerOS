@@ -494,15 +494,15 @@ export function AiDebatePanel({ language }: AiDebatePanelProps) {
           </div>
 
           {/* Centre top: Moderator cat + fixed announcement (no AI call) */}
-          <div className="flex items-center justify-center gap-3 rounded-2xl bg-[#FAF6F0] px-4 py-2.5 text-xs text-[#45515E]">
-            <DebateCatAvatar side="neutral" name="Moderator" size={34} />
+          <div className="flex items-center justify-center gap-3.5 rounded-2xl bg-[#FAF6F0] px-4 py-3 text-xs text-[#45515E]">
+            <DebateCatAvatar side="neutral" name="Moderator" size={58} />
             <p className="max-w-lg text-left leading-relaxed">
               {moderatorAnnouncement(session.topic, userTurns, debateDone, side)}
             </p>
           </div>
 
           {/* Responsive arena stage: top row on mobile, left/right columns on desktop */}
-          <div className="grid gap-4 md:grid-cols-[110px_1fr_110px]">
+          <div className="grid items-center gap-4 md:grid-cols-[126px_1fr_126px]">
             {/* Left side: FOR cats */}
             <div className="flex items-center justify-center gap-3 md:flex-col">
               <DebateCatAvatar
@@ -510,14 +510,14 @@ export function AiDebatePanel({ language }: AiDebatePanelProps) {
                 name={side === "for" ? "You" : "AI Opponent"}
                 isYou={side === "for"}
                 state={side === "for" ? userCatState : oppCatState}
-                size={48}
+                size={84}
               />
               {format === "2v2" && (
                 <DebateCatAvatar
                   side="for"
                   name={side === "for" ? "Teammate" : "Opponent 2"}
                   state="idle"
-                  size={40}
+                  size={68}
                 />
               )}
             </div>
@@ -567,14 +567,14 @@ export function AiDebatePanel({ language }: AiDebatePanelProps) {
                 name={side === "against" ? "You" : "AI Opponent"}
                 isYou={side === "against"}
                 state={oppSide === "against" ? oppCatState : userCatState}
-                size={48}
+                size={84}
               />
               {format === "2v2" && (
                 <DebateCatAvatar
                   side="against"
                   name={side === "against" ? "Teammate" : "Opponent 2"}
                   state="idle"
-                  size={40}
+                  size={68}
                 />
               )}
             </div>
