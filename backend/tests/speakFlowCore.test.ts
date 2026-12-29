@@ -148,10 +148,10 @@ describe("generateDebateReport error handling and grounded summary", () => {
     vi.restoreAllMocks();
   });
 
-  it("returns EMPTY_OR_TRUNCATED when AI returns empty content", async () => {
+  it("returns EMPTY_OR_TRUNCATED when AI returns empty content on both attempts", async () => {
     const prevKey = env.SARVAM_API_KEY;
     env.SARVAM_API_KEY = "test-key";
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       new Response(
         JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "" } }] }),
         { status: 200, headers: { "Content-Type": "application/json" } },
@@ -168,6 +168,99 @@ describe("generateDebateReport error handling and grounded summary", () => {
 
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("EMPTY_OR_TRUNCATED");
+  });
+
+  it("preserves EMPTY_OR_TRUNCATED when empty first response is followed by invalid JSON on retry", async () => {
+    const prevKey = env.SARVAM_API_KEY;
+    env.SARVAM_API_KEY = "test-key";
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "" } }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response("not-json-body", { status: 200, headers: { "Content-Type": "application/json" } }),
+      );
+
+    const res = await generateDebateReport({
+      topic: "Remote work",
+      userPosition: "for",
+      language: "en-IN",
+      history: sampleHistory,
+    });
+    env.SARVAM_API_KEY = prevKey;
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("EMPTY_OR_TRUNCATED");
+  });
+
+  it("succeeds when empty first response is followed by valid response on retry", async () => {
+    const prevKey = env.SARVAM_API_KEY;
+    env.SARVAM_API_KEY = "test-key";
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ choices: [{ finish_reason: "length", message: { content: "" } }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "stop",
+                message: {
+                  content: JSON.stringify({
+                    mainArgument: "Remote work helps deep focus.",
+                    didWell: "Clear opening claim.",
+                    strength: {
+                      evidenceQuote: "saves commuting time",
+                      explanation: "Grounded practical benefit.",
+                    },
+                    improvement: "Add one concrete example.",
+                    nextPractice: "Support your next rebuttal with an example.",
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const res = await generateDebateReport({
+      topic: "Remote work",
+      userPosition: "for",
+      language: "en-IN",
+      history: sampleHistory,
+    });
+    env.SARVAM_API_KEY = prevKey;
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.report.strength.evidenceQuote).toBe("saves commuting time");
+  });
+
+  it("returns INVALID_JSON when response HTTP body is malformed JSON", async () => {
+    const prevKey = env.SARVAM_API_KEY;
+    env.SARVAM_API_KEY = "test-key";
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response("{bad json", { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+
+    const res = await generateDebateReport({
+      topic: "Remote work",
+      userPosition: "for",
+      language: "en-IN",
+      history: sampleHistory,
+    });
+    env.SARVAM_API_KEY = prevKey;
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("INVALID_JSON");
   });
 
   it("returns INVALID_OUTPUT when AI returns invalid JSON or invalid schema", async () => {

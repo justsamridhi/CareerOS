@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  A multilingual career exploration, workplace simulation, AI personal-growth companion, and GitHub codebase-intelligence platform — with <strong>Sarvam AI</strong> at the heart of every workflow.
+  A full-stack career exploration, workplace simulation, English speaking &amp; debate arena, multilingual AI companion, and GitHub codebase-intelligence platform — with <strong>Sarvam AI</strong> at the heart of every workflow.
 </p>
 
 <p align="center">
@@ -21,8 +21,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Sarvam_AI-8_Models_%26_APIs-0B2545?style=for-the-badge" alt="Sarvam AI 8 Models and APIs" />
-  <img src="https://img.shields.io/badge/Indian_Languages-11_Supported-2E6F9E?style=for-the-badge" alt="11 Indian Languages" />
+  <img src="https://img.shields.io/badge/Sarvam_AI-9_Models_%26_APIs-0B2545?style=for-the-badge" alt="Sarvam AI 9 Models and APIs" />
+  <img src="https://img.shields.io/badge/Indian_Languages-11_in_Companion-2E6F9E?style=for-the-badge" alt="11 Indian Languages in Companion" />
   <img src="https://img.shields.io/badge/React_19_+_Express_5-TypeScript-0B2545?style=for-the-badge" alt="React 19 and Express 5" />
   <img src="https://img.shields.io/badge/MongoDB_Atlas-Mongoose_9-2E6F9E?style=for-the-badge" alt="MongoDB Atlas" />
 </p>
@@ -32,7 +32,7 @@
 > ### Hackathon Submission Snapshot
 > | Field | Details |
 > | :--- | :--- |
-> | **Project** | **CareerOS** — Multilingual Career, Personal Growth & Project-Defense Platform |
+> | **Project** | **CareerOS** — Career Exploration, SpeakFlow Debate Arena, Multilingual AI Companion & RepoLens |
 > | **Track** | *\<Add your chosen Sarvam Year-End Hackathon track\>* |
 > | **Live App** | https://careeros-frontend-ky2a.onrender.com *(Render free tier wakes in ~20–30s after idle)* |
 > | **Repository** | https://github.com/justsamridhi/CareerOS |
@@ -43,13 +43,13 @@
 
 ## Table of Contents
 
-1. [The Problem & Why It Matters](#-the-problem--why-it-matters)
+1. [The Problem & Why CareerOS Exists](#-the-problem--why-careeros-exists)
 2. [What Makes CareerOS Original](#-what-makes-careeros-original)
 3. [Sarvam AI Stack & Deep Integration](#-sarvam-ai-stack--deep-integration)
 4. [Indian Languages Supported](#-indian-languages-supported)
-5. [Core Features (End-to-End)](#-core-features-end-to-end)
+5. [Platform Features (End-to-End)](#-platform-features-end-to-end)
 6. [System Architecture](#-system-architecture)
-7. [How It Works (User & AI Flow)](#-how-it-works-user--ai-flow)
+7. [How It Works (Key AI Pipelines)](#-how-it-works-key-ai-pipelines)
 8. [Tech Stack](#-tech-stack)
 9. [Quick Start for Judges](#-quick-start-for-judges)
 10. [Environment Variables](#-environment-variables)
@@ -57,55 +57,59 @@
 12. [API Surface](#-api-surface)
 13. [Security, Privacy & Reliability](#-security-privacy--reliability)
 14. [Deployment & Honest Status](#-deployment--honest-status)
-15. [Team](#-team)
+15. [Team & Support](#-team--support)
 
 ---
 
-## 🎯 The Problem & Why It Matters
+## 🎯 The Problem & Why CareerOS Exists
 
-Entering a new year, millions of students, fresh graduates, and early-career builders want to **choose the right career, speak with confidence, and stand out in interviews**. Yet most tools fail them in the same ways:
+Students, fresh graduates, and early-career builders want to **choose the right career, speak with confidence, and defend the projects they build**. Most existing tools fall short in the same ways:
 
 | Real-World Problem | How CareerOS Solves It |
 | :--- | :--- |
 | **Choosing careers blind** | Explore real roles, inspect skill gaps, and test role-specific tasks in **Job Simulator** using your saved target role. |
-| **English-only prep tools** | Speak, reflect, get coaching feedback, and dub intro videos across **11 Indian languages** and code-mixed speech. |
-| **Generic chatbot advice** | Structured frameworks (**Personal Brand**, **Burger Model**, **Bloom's Taxonomy**, **Thomas-Kilmann** conflict styles) with grounded, quoted feedback. |
-| **Struggling to explain GitHub projects** | **RepoLens** turns any public repo into a code-proven architecture diagram, code digest, branded slide deck (`PDF`/`PPTX`), and voice defense practice. |
-| **Scattered workflow** | One cohesive workspace uniting discovery, simulation, speaking, personal branding, multilingual video localization, and project defense. |
+| **Weak interview & debate practice** | **SpeakFlow** provides structured English rehearsal (*Prepare for a situation*, *Speak for a minute*), a **1v1 / 2v2 Debate Arena** with **Sarvam Prism** scorecards, and an **AI Dictionary**. |
+| **English-only personal growth tools** | The **AI Companion** supports voice, reflection, coaching, personal branding, and intro video localization across **11 Indian languages**. |
+| **Hard-to-explain GitHub projects** | **RepoLens** turns any public repo into a code-proven architecture diagram, code digest, branded slide deck (`PDF`/`PPTX`), and voice defense interview. |
+| **Generic chatbot feedback** | Every evaluation uses explicit rubrics, verbatim transcript quotes, or deterministic code-computed scoring — never invented facts or fake metrics. |
 
 ---
 
 ## ✨ What Makes CareerOS Original
 
-- **Deterministic + AI hybrid intelligence:** In **RepoLens**, AST static analysis builds the ground truth (files, routes, imports, models); **Sarvam 105B** proposes meaningful architecture groups and summaries; **Sarvam Prism** verifies every edge verb against actual code snippets — zero invented links.
-- **Voice-native, India-first personal growth:** Our **AI Companion** pairs an interactive cursor-aware cat mascot and a **clock-inspired semi-circular floating navigation dock** with a complete 11-language voice pipeline (`Saaras v4 → Sarvam 105B Conversations → Bulbul v4 Flash`).
-- **One connected journey, not isolated demos:** Selecting a career in **Career Explorer** persists into **Job Simulator**; completing the **Personal Brand Workbook** builds an editable profile; **Content Studio** turns a student's intro clip into multilingual versions using the real **Sarvam Dubbing API**.
+- **Hybrid Deterministic + AI Engineering:**
+  - In **RepoLens**, AST static analysis builds the factual ground truth; **Sarvam 105B** proposes human-readable groups and summaries; **Sarvam Prism** checks edge labels against real code snippets.
+  - In **Debate Arena**, **Sarvam Prism (`POST /v2/systemone`)** evaluates typed scoring questions for *Claim*, *Evidence*, and *Rebuttal*, while **backend code calculates the exact normalized scores and total `/100`**.
+- **Two Distinct, Focused Products Under One Roof:**
+  - **SpeakFlow** (English-only) focuses on sharp workplace rehearsal, **1v1 & 2v2 Debate Arena**, Dictionary lookup, and session History.
+  - **AI Companion** (11 Indian languages) focuses on personal growth, emotional intelligence, Personal Brand, constructive feedback, and multilingual Content Studio.
+- **Character-Driven, Calm UI:** Original seated cat mascots across both **AI Companion** (cursor-aware) and **Debate Arena** (blue `FOR`, red `AGAINST`, neutral `MODERATOR`), paired with the interactive dotted `LiquidGlassBackground` and a **semi-circular clock-inspired floating navigation dock**.
 
 ---
 
 ## 🧠 Sarvam AI Stack & Deep Integration
 
-Sarvam AI is **not** a single API call in CareerOS — it powers **8 distinct capabilities** across the entire platform, all executed strictly from the Express backend so API keys never reach the browser.
+Sarvam AI powers **9 distinct models & APIs** across CareerOS — all called strictly from the Express backend so API keys never reach the browser.
 
-| # | Sarvam Model / API | Role in CareerOS | Where It Lives |
+| # | Sarvam Model / API | Role in CareerOS | Where It Is Used |
 | :-: | :--- | :--- | :--- |
-| **1** | **`sarvam-105b`** | Core reasoning, structured JSON generation, Role Match explanations, RepoLens summaries & architecture proposals, Brand/EQ/Communication coaching feedback, AI Profile Import | `sarvamClient.ts`, `repolens/`, `brand/`, `companion/`, `profile/` |
-| **2** | **`sarvam-105b-conversations`** | Stateful multi-turn dialogue for AI Companion Voice turns, SpeakFlow Rehearse & 1v1 AI Debate, RepoLens interview follow-ups | `companion.service.ts`, `speakflow/`, `repolens/` |
-| **3** | **`saaras:v4`** | Speech-to-Text (STT) with code-mixed & Indian-language support for Companion Voice, workbook mic input, SpeakFlow, and RepoLens voice answers | `companion.service.ts`, `brand.service.ts`, `speakflow/`, `repolens/` |
-| **4** | **`bulbul:v4-flash`** | Natural Text-to-Speech (TTS) replies in Companion (using exact target `language_code` per language) and SpeakFlow | `companion.config.ts`, `companion.service.ts`, `speakflow/` |
+| **1** | **`sarvam-105b`** | Core reasoning, structured JSON generation, Role Match explanations, RepoLens summaries & architecture proposals, Brand/EQ/Communication coaching, SpeakFlow briefs/reports/dictionary, Debate grounded summary, AI Profile Import | `sarvamClient.ts`, `repolens/`, `speakflow/`, `brand/`, `companion/`, `profile/` |
+| **2** | **`sarvam-105b-conversations`** | Multi-turn dialogue for AI Companion Voice, SpeakFlow Rehearse (2–3 sentence replies), Debate Arena opponent turns (2–3 sentences), RepoLens interview follow-ups | `companion.service.ts`, `speakflow/`, `repolens/` |
+| **3** | **`saaras:v4`** | Speech-to-Text (STT) with code-mixed & Indian-language support for Companion Voice, workbook mic input, SpeakFlow Rehearse/Debate, RepoLens voice defense | `companion.service.ts`, `brand.service.ts`, `speakflow/`, `repolens/` |
+| **4** | **`bulbul:v4-flash`** | Natural Text-to-Speech (TTS) replies in Companion (exact target `language_code` per language) and SpeakFlow | `companion.config.ts`, `companion.service.ts`, `speakflow/` |
 | **5** | **`bulbul:v3`** | Voice interviewer prompts inside RepoLens project defense | `repolens/` |
-| **6** | **`sarvam-prism`** | Verification & ranking — checks RepoLens architecture edge labels against code snippets, ranks important files, grades defense answers | `repolens/` |
+| **6** | **`sarvam-prism`** (`POST /v2/systemone`) | Decisions API scoring & verification — Debate Arena *Claim / Evidence / Rebuttal* checks (scores computed in code), RepoLens architecture edge verb checks, important file ranking | `speakFlowCore.sarvam.ts`, `repolens.sarvam.ts` |
 | **7** | **`embeddinggemma-2`** | Semantic vector embeddings for Role Match skill/interest similarity (with deterministic fallback) | `careers/` |
 | **8** | **`mayura:v1` / `sarvam-translate:v1`** | Optional side-by-side English translation in Companion exercises (never overwrites original user text) | `companion.routes.ts` |
-| **9** | **Sarvam Dubbing API** (`/dubbing/jobs`) | Multilingual Content Studio — direct browser `PUT` upload to signed URL, live status polling, and localized video/audio export links (`editor_flow: false`) | `dubbing.service.ts`, `ContentStudioView.tsx` |
+| **9** | **Sarvam Dubbing API** (`/dubbing/jobs`) | Multilingual Content Studio — direct browser signed-URL `PUT` upload, live status polling, localized video/audio export links (`editor_flow: false`) | `dubbing.service.ts`, `ContentStudioView.tsx` |
 
-> **Honest Technical Note:**
+> **Honest Technical Notes:**
 > - Companion Voice uses our modular **Sarvam REST pipeline** (`saaras:v4 → sarvam-105b-conversations → bulbul:v4-flash`). Bundled **Sarvam Voice Agents** (`@sarvam/voice-agents-sdk`) is **not** currently integrated.
-> - Shared error handling maps provider errors explicitly (`402` quota, `429` rate limit, `401/403` auth, `400` bad request, `5xx` upstream) without leaking API keys or internal headers.
+> - Shared error handling in `sarvamClient.ts` explicitly classifies `402` quota, `429` rate limit, `401/403` auth, `400` bad request, `TIMEOUT`, `EMPTY_OR_TRUNCATED`, `INVALID_JSON`, and `5xx` upstream errors without leaking keys or user transcripts.
 
 ---
 
-## 🇮🇳 Indian Languages Supported
+## 🇮🇳 Indian Languages Supported (AI Companion)
 
 All **11 languages** are registered from a single source of truth in `backend/src/modules/companion/companion.config.ts`:
 
@@ -123,51 +127,51 @@ All **11 languages** are registered from a single source of truth in `backend/sr
 | Tamil | தமிழ் | `ta-IN` | ✅ | ✅ | ✅ Cross-lingual (`ta-IN` code) |
 | Telugu | తెలుగు | `te-IN` | ✅ | ✅ | ✅ Cross-lingual (`te-IN` code) |
 
-> *Note:* Switching languages mid-session in Voice Companion resets the active conversation so replies and speech always stay strictly in the selected language. Automated unit tests mock provider calls (zero credits consumed); an opt-in live round-trip test script is provided at `backend/src/scripts/verifyCompanionLanguages.ts`.
+> Switching languages mid-session in Voice Companion resets the active conversation so turns and speech always stay strictly in the selected language. Live end-to-end audio testing across all 11 languages uses the opt-in script `backend/src/scripts/verifyCompanionLanguages.ts`.
 
 ---
 
-## 🚀 Core Features (End-to-End)
+## 🚀 Platform Features (End-to-End)
 
 <table>
   <thead>
     <tr>
-      <th width="22%">Module</th>
-      <th>What Users Can Actually Do</th>
+      <th width="23%">Module</th>
+      <th>What Users Can Do</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>AI Companion</strong><br/><code>/companion</code></td>
-      <td>Full-screen personal-development hub with interactive dotted <code>LiquidGlassBackground</code>, animated cursor-aware cat mascot, and a <strong>semi-circular clock-inspired floating navigation dock</strong> (<code>Voice</code>, <code>Personal Brand</code>, <code>Content Studio</code>, <code>History</code>).</td>
+      <td><strong>SpeakFlow</strong> <em>(English)</em><br/><code>/workspace?tab=speakflow</code></td>
+      <td>Single clean side menu (horizontal on mobile) with <strong>4 destinations</strong> — zero nested tabs, zero language boxes:<br/>
+      • <strong>Rehearse:</strong> <em>Prepare for a situation</em> (<code>sarvam-105b</code> brief + whole-conversation report, 2–3 sentence replies) &amp; <em>Speak for a minute</em> (60s recording + quoted feedback).<br/>
+      • <strong>Debate:</strong> <em>Debate the AI</em> (<strong>1v1 &amp; 2v2</strong>, Debate ID Card with <code>Enter arena</code>, seated blue <code>FOR</code> / red <code>AGAINST</code> / neutral <code>MODERATOR</code> cats with <code>You</code> badge &amp; motion-safe states, fixed moderator text, transcript check before sending, resume after refresh, turns saved before AI call, <strong>Retry summary</strong>, and <strong>Sarvam Prism</strong> scorecard labeled <em>AI practice feedback</em>) &amp; <em>Live Rooms</em>.<br/>
+      • <strong>Dictionary:</strong> Concise English lookup (meaning, clickable synonyms/antonyms, example) powered by <code>sarvam-105b</code> and labeled <strong>AI-generated</strong>.<br/>
+      • <strong>History:</strong> Single place for past sessions with honest statuses (<code>Created</code>, <code>In progress</code>, <code>Summary pending</code>, <code>Transcribed</code>, <code>Completed</code>), reopen, and delete.</td>
     </tr>
     <tr>
-      <td><strong>Personal Brand &amp; Curriculum</strong><br/><code>/companion?tab=brand</code><br/><code>/brand-builder</code></td>
-      <td>9 guided workbook activities + editable <strong>Personal Brand Profile</strong>, plus contextual labs for <strong>Communication</strong> (Burger Model, Bloom's Taxonomy, Active Listening, Constructive Feedback, Storytelling), <strong>Emotional Intelligence</strong> (awareness, empathy, Thomas-Kilmann conflict styles), and <strong>Real-World Practice</strong> — with voice input, coaching feedback, and opt-in translation.</td>
+      <td><strong>AI Companion</strong> <em>(11 langs)</em><br/><code>/companion</code></td>
+      <td>Full-screen personal-development hub with interactive dotted <code>LiquidGlassBackground</code>, seated cursor-aware cat mascot, and a <strong>semi-circular clock-inspired floating navigation dock</strong> (<code>Voice</code>, <code>Personal Brand</code>, <code>Content Studio</code>, <code>History</code>) plus contextual Personal Brand sub-nav (<code>Brand Journey</code>, <code>Communication Lab</code>, <code>Emotional Intelligence</code>, <code>Real-World Practice</code>).</td>
+    </tr>
+    <tr>
+      <td><strong>Personal Brand &amp; Curriculum</strong><br/><code>/brand-builder</code></td>
+      <td>9 guided workbook activities + editable <strong>Personal Brand Profile</strong>, plus labs for <strong>Communication</strong> (Burger Model, Bloom's Taxonomy, Active Listening, Constructive Feedback, Storytelling), <strong>Emotional Intelligence</strong> (awareness, empathy, Thomas-Kilmann conflict styles), and <strong>Real-World Practice</strong> — with voice input, coaching feedback, and opt-in translation.</td>
     </tr>
     <tr>
       <td><strong>Multilingual Content Studio</strong><br/><code>/companion?tab=studio</code></td>
-      <td>Localize self-intros, project walkthroughs, interview openers, or concept explainers via the real <strong>Sarvam Dubbing API</strong>. Includes preset chips, local video/audio preview before upload, 4-stage pipeline status, explicit consent, direct signed-URL upload, status refresh, and export downloads.</td>
+      <td>Localize personal intros, project walkthroughs, interview openers, or concept explainers via the real <strong>Sarvam Dubbing API</strong>. Includes preset chips, local video/audio preview, 4-stage pipeline status, explicit consent, direct signed-URL upload, status refresh, and export downloads.</td>
     </tr>
     <tr>
       <td><strong>RepoLens</strong><br/><code>/workspace?tab=repolens</code></td>
-      <td>Analyse any public GitHub repo safely (never executes repo code). Includes Overview + Details drawer, interactive <strong>Architecture</strong> diagrams (<code>Layered</code> / <code>Directories</code> + Mermaid, SVG &amp; PNG export), <strong>Impact</strong> view, Gitingest-style <strong>Code Digest</strong> with secret masking, <strong>Slides</strong> (PDF via <code>jspdf</code>, PPTX via <code>pptxgenjs</code>), and voice defense interviews.</td>
-    </tr>
-    <tr>
-      <td><strong>SpeakFlow</strong><br/><code>/workspace?tab=speakflow</code></td>
-      <td>AI workplace communication rehearsal (editable briefs, quoted feedback, retry) and 1v1 AI Debate. Live audio rooms connect to LiveKit Cloud when configured. Vocabulary decks (FSRS-4.5) and community APIs are also built in.</td>
+      <td>Public GitHub repo analyser (never executes repo code). Includes Overview + Details drawer, interactive <strong>Architecture</strong> diagrams (<code>Layered</code> / <code>Directories</code> + Mermaid, SVG &amp; PNG export), <strong>Impact</strong> view, Gitingest-style <strong>Code Digest</strong> with secret masking, <strong>Slides</strong> (<code>PDF</code> via <code>jspdf</code>, <code>PPTX</code> via <code>pptxgenjs</code>), and voice defense interviews.</td>
     </tr>
     <tr>
       <td><strong>Career Explorer &amp; Job Simulator</strong><br/><code>/workspace</code></td>
       <td>Browse/filter roles, run semantic <strong>Role Match</strong> (<code>embeddinggemma-2</code> + <code>sarvam-105b</code>), save a starting role to MongoDB, and launch realistic role-specific simulator tasks.</td>
     </tr>
     <tr>
-      <td><strong>History, Drafts &amp; Privacy</strong><br/><code>/companion?tab=history</code></td>
-      <td>Search/filter all Companion records (voice sessions, workbook progress, drafts, dubbing jobs), export JSON, delete individual items, or confirm <strong>Delete All Companion Data</strong>.</td>
-    </tr>
-    <tr>
-      <td><strong>AI Profile Import &amp; Auth</strong><br/><code>/auth</code> · <code>/onboarding</code></td>
-      <td>Bcrypt + <code>httpOnly</code> JWT cookies with token revocation and CSRF checks, plus a single <em>From Chat</em> onboarding flow where Sarvam 105B parses pasted ChatGPT/Claude notes into your editable profile.</td>
+      <td><strong>Auth, AI Profile Import &amp; Support</strong><br/><code>/auth</code> · <code>/onboarding</code></td>
+      <td>Bcrypt + <code>httpOnly</code> JWT cookies with token revocation and CSRF checks, <em>From Chat</em> Sarvam AI Profile Import, clean Dashboard (badges removed from all live modules), and 11 functional footer/support links + <strong>Ask a Question</strong> creating encoded <code>mailto:</code> drafts to <code>guptasamridhi242@gmail.com</code>.</td>
     </tr>
     <tr>
       <td><strong>Career Vault</strong><br/><code>/dashboard#vault</code></td>
@@ -183,7 +187,7 @@ All **11 languages** are registered from a single source of truth in `backend/sr
 ```mermaid
 flowchart TB
   subgraph Client["Frontend — React 19 + Vite 8 + Tailwind v4 (Render Static Site)"]
-    UI["Landing · Auth · Onboarding · Dashboard<br/>Workspace (Explorer · Simulator · SpeakFlow · RepoLens)<br/>AI Companion (Clock Dock · Voice Cat · Brand · Studio · History)"]
+    UI["Landing · Auth · Onboarding · Dashboard<br/>Workspace (Explorer · Simulator · SpeakFlow & Debate Arena · RepoLens)<br/>AI Companion (Clock Dock · Voice Cat · Brand · Content Studio · History)"]
   end
 
   User(["Student / Builder"]) --> UI
@@ -192,7 +196,7 @@ flowchart TB
   subgraph Server["Backend — Express 5 + TypeScript (Render Web Service)"]
     API["Security Layer<br/>Helmet · CORS · CSRF Origin Check · Rate Limit · Zod"]
     Auth["JWT Auth + bcrypt (12 rounds) + tokenVersion"]
-    Modules["Domain Modules<br/>companion · brand · repolens · speakflow<br/>careers · profile · jobs · applications"]
+    Modules["Domain Modules<br/>speakflow (rehearse · debate · dictionary · core)<br/>companion · brand · repolens · careers · profile · jobs"]
     Sched["In-Process Async Job Scheduler (RepoLens)"]
   end
 
@@ -200,51 +204,45 @@ flowchart TB
   Modules --> Sched
 
   subgraph Data["Persistence — MongoDB Atlas (Mongoose 9)"]
-    DB[("Users · Profiles · Careers · Jobs<br/>Companion Sessions, Progress, Drafts & Dubbing Jobs<br/>Brand Profiles · RepoLens Analyses & Cache")]
+    DB[("Users · Profiles · Careers · Jobs<br/>Speak & Rehearse Sessions · Live Rooms, Safety & Friend Requests<br/>Companion Sessions, Progress, Drafts & Dubbing Jobs<br/>Brand Profiles · RepoLens Analyses & Cache")]
   end
 
   Modules --> DB
   Sched --> DB
 
   subgraph Sarvam["Sarvam AI Cloud (Backend-Only Key)"]
-    S1["sarvam-105b<br/>(Reasoning, JSON, Coaching)"]
-    S2["sarvam-105b-conversations<br/>(Multi-turn Dialogue & Debate)"]
+    S1["sarvam-105b<br/>(Briefs, Reports, Dictionary, Coaching, JSON)"]
+    S2["sarvam-105b-conversations<br/>(Debate Turns, Rehearse Replies, Companion Voice)"]
     S3["saaras:v4 (STT) &<br/>bulbul:v4-flash / v3 (TTS)"]
-    S4["sarvam-prism<br/>(Edge & Answer Verification)"]
+    S4["sarvam-prism (/v2/systemone)<br/>(Debate Checks & RepoLens Verification)"]
     S5["embeddinggemma-2<br/>(Role Match Vectors)"]
-    S6["mayura:v1 / sarvam-translate:v1<br/>(Translation)"]
+    S6["mayura:v1 / sarvam-translate:v1<br/>(Side-by-Side Translation)"]
     S7["Dubbing API<br/>(/dubbing/jobs)"]
   end
 
   Modules --> S1 & S2 & S3 & S4 & S5 & S6 & S7
   UI -.->|"Direct signed-URL PUT<br/>(zero video bytes via Node)"| S7
   Sched --> GH["GitHub REST / Tarball<br/>(read-only, never executed)"]
-  Modules -.->|"Optional"| LK["LiveKit Cloud<br/>(Live Rooms)"]
+  Modules -.->|"Optional"| LK["LiveKit Cloud<br/>(Live Debate Audio)"]
 ```
 
 ---
 
-## 🔄 How It Works (User & AI Flow)
+## 🔄 How It Works (Key AI Pipelines)
 
 ```mermaid
 flowchart LR
-  A["1. Speak / Type / Upload<br/>(11 Indian languages or GitHub URL)"] --> B["2. CareerOS Backend<br/>(Auth, AST Analysis, Safe Delimiters)"]
+  A["1. Speak / Type / Upload<br/>(Audio · Text · Video · GitHub URL)"] --> B["2. CareerOS Backend<br/>(Save Turn · AST Facts · Untrusted-Data Wrap)"]
   B --> C["3. Sarvam AI Pipeline<br/>(Saaras v4 · 105B · Conversations ·<br/>Prism · Embeddings · Translate · Dubbing)"]
-  C --> D["4. Grounded Output<br/>(Spoken Reply · Validated Diagram ·<br/>Quoted Coaching · Brand Profile · Dubbed Clip)"]
-  D --> E["5. Save, Export & Own<br/>(MongoDB · JSON · PDF · PPTX · SVG · PNG)"]
+  C --> D["4. Code Verification<br/>(Verbatim Quote Checks · Deterministic Scoring)"]
+  D --> E["5. Save, Resume & Export<br/>(MongoDB · JSON · PDF · PPTX · SVG · PNG)"]
 ```
 
-### Example: Voice Companion Turn
-1. **User speaks** in Hindi, Telugu, Punjabi, Tamil, English, or code-mixed speech (up to 30s).
-2. **`saaras:v4`** transcribes the audio with language detection *(raw audio is never saved to MongoDB)*.
-3. **`sarvam-105b-conversations`** generates a thoughtful, PII-safe reply grounded in the user's career goal.
-4. **`bulbul:v4-flash`** synthesizes speech using the exact target `language_code` and plays it back with the animated cat reacting in real time (`idle → listening → thinking → speaking`).
-
-### Example: RepoLens Project Defense
-1. **Static AST analysis** downloads the public repo tarball once (never executing repo code) and extracts files, routes, imports, and models.
-2. **`sarvam-105b`** proposes human-friendly architecture groups, feature summaries, and slide content from the real facts.
-3. **`sarvam-prism`** verifies each diagram edge verb against actual source code snippets and grades voice defense answers.
-4. **Exports** generate interactive diagrams (`Layered` / `Directories`, Mermaid, SVG, PNG) and downloadable decks (`PDF` / `PPTX`).
+- **Debate Arena Turn & Scorecard Flow:**
+  1. User picks `1v1` or `2v2`, topic, and `For` / `Against` → sees the **Debate ID Card** → clicks **`Enter arena`**.
+  2. Each user turn is saved to MongoDB **before** calling `sarvam-105b-conversations` (`2–3` crisp sentences replying to the latest point).
+  3. On completion, `sarvam-105b` writes the grounded summary (*What went well*, *Weakest claim* + missing reason/example/rebuttal + stronger version + evidence to find, *Practise next*), while **`sarvam-prism` (`POST /v2/systemone`)** runs *Claim / Evidence / Rebuttal* checks and **backend code computes the final scores `/100`**.
+  4. If the summary fails, all turns remain safely saved under `Summary pending` with a **`Retry summary`** button.
 
 ---
 
@@ -280,7 +278,7 @@ cd ../frontend && npm install
 ```
 
 ### 2. Configure environment variables
-Never commit `.env` files or real credentials.
+Never commit `.env` files or secrets.
 
 ```bash
 # macOS / Linux
@@ -339,7 +337,7 @@ cd ../frontend && npm run typecheck && npm test && npm run build
 | `SARVAM_TTS_MODEL` | No | `bulbul:v4-flash` |
 | `SARVAM_STT_MODEL` | No | `saaras:v4` |
 | `GITHUB_TOKEN` | Opt. | Higher GitHub API rate limit for RepoLens |
-| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | Opt. | Enables SpeakFlow Live Rooms |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | Opt. | Enables SpeakFlow Live Rooms audio |
 | `N8N_WEBHOOK_BASE_URL` / `N8N_WEBHOOK_SECRET` | Opt. | Enables n8n webhook triggers |
 
 ### Frontend (`frontend/.env` / Render Static Site)
@@ -378,10 +376,10 @@ CareerOS/
 │   │   ├── services/                # sarvamClient.ts, aiOutput.ts, jobScheduler.ts
 │   │   ├── scripts/                 # verifyCompanionLanguages.ts (opt-in live 11-lang check)
 │   │   └── modules/
+│   │       ├── speakflow/           # core (1v1/2v2 debate, prism scorecard), rehearse (+dictionary), debate (live rooms, safety, friends), language
 │   │       ├── companion/           # Voice pipeline, 18-exercise curriculum, coaching engine, drafts, history, dubbing
 │   │       ├── brand/               # 9 workbook activities, BrandProgressModel, BrandProfileModel
-│   │       ├── repolens/            # tarball/github, AST analyze, graph, mermaid, overview, architecture, slides, jobs
-│   │       └── speakflow/           # core, rehearse, debate, language registry, soft-skills, vocabulary, community
+│   │       └── repolens/            # tarball/github, AST analyze, graph, mermaid, overview, architecture, slides, jobs
 │   └── tests/                       # Vitest + Supertest suites (mocked, zero API credits)
 └── frontend/
     ├── .env.example
@@ -389,13 +387,13 @@ CareerOS/
     └── src/
         ├── App.tsx                  # Lazy-loaded routes with ProtectedRoute / GuestOnlyRoute
         ├── utils/contactEmail.ts    # Shared mailto draft helper (Support, Bug Reports, Ask a Question)
-        ├── services/                # Typed API clients (companionApi, brandApi, repolensApi, etc.)
+        ├── services/                # Typed API clients (speakFlowCoreApi, rehearseApi, debateArenaApi, companionApi, brandApi, repolensApi)
         ├── pages/                   # Landing, Auth, Onboarding, Dashboard, Workspace, Companion, BrandBuilder
         └── components/
             ├── LiquidGlassBackground.tsx
             ├── DashboardShell.tsx
             ├── companion/           # CompanionFloatingDock, CompanionCat, CurriculumLabView, ContentStudioView, CompanionHistoryView
-            └── workspace/           # RepoLensPanel, RepoArchitectureView, SpeakFlowShell, repolens/*
+            └── workspace/           # SpeakFlowShell, AiDebatePanel, DebateCatAvatar, DictionaryPanel, RehearsePanel, DebateArenaPanel, RepoLensPanel, RepoArchitectureView
 ```
 
 </details>
@@ -412,20 +410,22 @@ All endpoints are mounted under `/api/v1` in [app.ts](file:///E:/CareerOS/backen
 | `/api/v1/auth` | Signup, login, logout (`tokenVersion` revocation), `/me` |
 | `/api/v1/profile` · `/api/v1/dashboard` | User profile, Sarvam AI Profile Import, `selectedStartingRole`, dashboard summary |
 | `/api/v1/careers` · `/api/v1/jobs` · `/api/v1/applications` | Career Explorer, semantic Role Match, opportunities, application prep |
+| `/api/v1/speakflow` | Practice sessions, transcribe, analyze, `POST /debates/:id/turns`, `POST /debates/:id/complete` (grounded report + Prism scorecard), TTS |
+| `/api/v1/speakflow/rehearse` | `POST /brief`, sessions & turns, whole-conversation `POST /sessions/:id/report`, `POST /dictionary` |
+| `/api/v1/speakflow/debate` | Public lobby, private rooms by invite code, alias joins, pre/post votes & swing, mute/report/block, mutual-consent friend requests |
 | `/api/v1/companion` | Languages, usage, overview, sessions, voice, 18-exercise curriculum & progress, translate, drafts, history/export/delete, Sarvam Dubbing jobs |
 | `/api/v1/brand` | 9 Personal Brand activities, progress, voice input, coaching feedback, editable Brand Profile |
 | `/api/v1/repolens` | Estimate, analyze, job polling/cancel, analyses CRUD, features, architecture, impact, slides, pitch, defense answers, TTS |
-| `/api/v1/speakflow` | Sessions, transcribe, analyze, Rehearse, Debate, vocabulary decks, soft skills, community |
 
 ---
 
 ## 🔒 Security, Privacy & Reliability
 
 - **Auth & Sessions:** `bcrypt` (12 rounds), HS256 JWT in `httpOnly`, `SameSite=Lax` cookies (`secure: true` in prod), `tokenVersion` revocation on logout, exact-origin `csrfOriginCheck`.
-- **Scoped Body Limits:** Global JSON limit stays at **`1mb`**; larger limits apply strictly before it on voice/audio routes (`4mb` RepoLens answer & pitch-feedback, `8mb` Companion/Brand voice, `12mb` SpeakFlow transcribe).
-- **Zero Raw Media Stored:** Voice clips and Content Studio videos are never persisted in MongoDB. Sensitive workbook/EQ reflections support individual delete, JSON export, and confirmed **Delete All**.
-- **Prompt-Injection & Secret Safety:** RepoLens never executes analysed repo code, skips secret files, masks tokens in Code Digest, and wraps untrusted code/text in delimiters before LLM calls.
-- **Explicit Contact/Support Privacy:** Ask a Question, Help Center, and Report Issues open user-controlled `mailto:` drafts to `guptasamridhi242@gmail.com` — no third-party email trackers or hidden backend relay.
+- **Scoped Body Limits:** Global JSON limit stays at **`1mb`**; larger limits apply strictly before it on voice/audio routes (`4mb` RepoLens, `8mb` Companion/Brand, `12mb` SpeakFlow transcribe).
+- **Privacy by Design:** Zero raw audio or uploaded video bytes stored in MongoDB. Live Rooms use **aliases** (real identity revealed only on mutual friend-request acceptance) and never list private/AI-practice rooms publicly.
+- **Prompt-Injection & Secret Safety:** RepoLens never executes analysed repo code, skips secret files, masks tokens in Code Digest, and wraps untrusted code/text in `<untrusted_data>` delimiters before LLM calls.
+- **Honest Contact/Support:** Footer links & Ask a Question open user-controlled `mailto:` drafts to `guptasamridhi242@gmail.com` — never falsely claiming automatic delivery.
 
 ---
 
@@ -434,13 +434,15 @@ All endpoints are mounted under `/api/v1` in [app.ts](file:///E:/CareerOS/backen
 - **Live Deployment:** Deployed on **Render's free tier** via [render.yaml](file:///E:/CareerOS/render.yaml) (`careeros-backend` Web Service + `careeros-frontend` Static Site with same-origin `/api/*` rewrite).
   - Live app: **https://careeros-frontend-ky2a.onrender.com**
   - Setup guide: [docs/RENDER_DEPLOYMENT.md](file:///E:/CareerOS/docs/RENDER_DEPLOYMENT.md)
-- **What is Live:** Auth & AI Profile Import, Career Explorer & Role Match, Job Simulator, SpeakFlow (Rehearse & 1v1 Debate), RepoLens (Overview, Architecture, Code Digest, PDF/PPTX Slides, Voice Defense), AI Companion (Voice, Personal Brand, Communication Lab, Emotional Intelligence, Real-World Practice, Multilingual Content Studio, History & Drafts), and functional footer/support `mailto:` workflows.
-- **Optional (requires extra keys):** LiveKit Live Rooms, `GITHUB_TOKEN` higher rate limits, n8n webhooks.
-- **Planned / Not Yet Built:** Career Vault document storage, dedicated legal/credits pages (currently routed cleanly to enquiry drafts), bundled Sarvam Voice Agents SDK.
+- **What Is Live:** Auth & AI Profile Import, Career Explorer & Role Match, Job Simulator, SpeakFlow (`Rehearse`, `Debate` with 1v1/2v2 ID Card, seated cats & Sarvam Prism scorecard, `Dictionary`, `History`), Live Rooms backend (public/private invite codes, aliases, vote swing, safety, mutual friend requests), RepoLens (Overview, Architecture, Code Digest, PDF/PPTX Slides, Voice Defense), AI Companion (Voice across 11 languages, clock dock, Personal Brand, Communication Lab, Emotional Intelligence, Real-World Practice, Multilingual Content Studio, History & Drafts), and functional footer/support `mailto:` workflows.
+- **Remaining / Optional:**
+  - Live Rooms UI controls inside `DebateArenaPanel.tsx` for invite-code entry, mute/report/block buttons, vote swing display, and friend-request inbox (backend & API client are ready).
+  - Optional external keys: LiveKit Live Rooms audio, `GITHUB_TOKEN` higher rate limits, n8n webhooks.
+  - Planned: Career Vault document storage, dedicated legal/credits pages (currently routed cleanly to enquiry drafts), bundled Sarvam Voice Agents SDK.
 
 ---
 
-## 👥 Team
+## 👥 Team & Support
 
 - **Team Name:** *\<Add your Team Name\>*
 - **Builder:** Samridhi Gupta ([@justsamridhi](https://github.com/justsamridhi)) — [guptasamridhi242@gmail.com](mailto:guptasamridhi242@gmail.com)
